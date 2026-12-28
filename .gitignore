@@ -1,9 +1,14 @@
 # Temporary files and local tools
 /.tmp/
 /.tools/
+/scripts/
+/HANDOFF.md
 /tmp/
 /temp/
 /logs/
+scratch/
+.claude/
+.agents/
 *.log
 *.tmp
 *.bak
@@ -21,11 +26,36 @@ target/
 .kotlin/
 .cxx/
 .externalNativeBuild/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.g.dart
+ephemeral/
+windows/flutter/ephemeral/
+android/.gradle/
+android/local.properties
+android/app/src/main/jniLibs/
+**/jniLibs/
 captures/
 node_modules/
 __pycache__/
 .venv/
 .cache/
+
+# Native binaries and compiler intermediates
+*.dll
+*.so
+*.dylib
+*.lib
+*.exp
+*.obj
+*.o
+*.a
+*.rlib
+*.rmeta
+*.ilk
+*.idb
+*.dill
 
 # IDE and editors
 .idea/
@@ -37,8 +67,13 @@ __pycache__/
 *.userosscache
 *.sln.docstates
 
-# Local configuration and secrets
+# Local configuration, secrets, and library lockfile
 local.properties
+key.properties
+*.local
+*.local.ps1
+*.local.sh
+shared/pubspec.lock
 .env
 .env.*
 !.env.example
@@ -49,12 +84,24 @@ local.properties
 *.pem
 *.key
 
-# Packages
+# Packages, installers, and archives
 *.apk
 *.aab
 *.exe
 *.pdb
 *.msi
+*.msix
+*.appx
+*.dmg
+*.AppImage
+*.deb
+*.rpm
+*.zip
+*.7z
+*.tar.gz
+*.part
+*.crdownload
+*.lnk
 
 # OS files
 Thumbs.db
