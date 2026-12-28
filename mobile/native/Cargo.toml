@@ -1,0 +1,12 @@
+[package]
+name = "mcast-mobile-native"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "mcast_mobile_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+mcast-core = { path = "../../core" }
+jni.workspace = true
