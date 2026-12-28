@@ -1,0 +1,305 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:mcast_shared/mcast_shared.dart';
+
+import 'native/pc_bridge.dart';
+import 'ui/floating_toolbar.dart';
+import 'ui/info_popover.dart';
+import 'ui/phone_frame.dart';
+import 'ui/settings_popover.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const McastPcApp());
+}
+
+enum _SidePanel { none, info, settings }
+
+class McastPcApp extends StatelessWidget {
+  const McastPcApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'MCAST',
+      debugShowCheckedModeBanner: false,
+      theme: mcastTheme().copyWith(scaffoldBackgroundColor: Colors.transparent),
+      home: const PcShellPage(),
+    );
+  }
+}
+
+class PcShellPage extends StatefulWidget {
+  const PcShellPage({super.key});
+
+  @override
+  State<PcShellPage> createState() => _PcShellPageState();
+}
+
+class _PcShellPageState extends State<PcShellPage> {
+  static const _winChannel = MethodChannel('mcast/pc_window');
+  static const double _toolbarGap = 10.0;
+  static const double _popoverGap = 8.0;
+  static const double _idleFrameW = 440.0;
+  static const double _idleFrameH = 620.0;
+
+  PcBridge? _bridge;
+  StreamSubscription<McastSnapshot>? _sub;
+  McastSnapshot _snap = const McastSnapshot();
+  int _textureId = -1;
+  _SidePanel _panel = _SidePanel.none;
+  double _frameW = _idleFrameW;
+  double _frameH = _idleFrameH;
+  double _workW = 1920.0;
+  double _workH = 1040.0;
+  int _lastVideoW = 0;
+  int _lastVideoH = 0;
+  bool _wasStreaming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initNative();
+  }
+
+  Future<void> _initNative() async {
+    try {
+      final size = await _winChannel.invokeMapMethod<Object?, Object?>('getWorkAreaSize');
+      final w = (size?['w'] as num?)?.toDouble();
+      final h = (size?['h'] as num?)?.toDouble();
+      if (w != null && w > 400) _workW = w;
+      if (h != null && h > 300) _workH = h;
+    } catch (_) {}
+
+    final bridge = PcBridge.tryOpen();
+    if (bridge != null) {
+      _bridge = bridge;
+      try {
+        final tid = await _winChannel.invokeMethod<int>(
+          'attachFrameCallback',
+          {'controllerPtr': bridge.pointerAddress},
+        );
+        if (tid != null) _textureId = tid;
+      } catch (_) {}
+
+      _snap = bridge.snapshot();
+      _sub = bridge.stream.listen(_onSnapshot);
+      bridge.start();
+      await _applyPin(_snap.alwaysOnTop);
+    }
+
+    await _syncWindowGeometry(center: true);
+  }
+
+  void _onSnapshot(McastSnapshot next) {
+    final prevPin = _snap.alwaysOnTop;
+    final enteringLive = next.streaming &&
+        next.videoW > 0 &&
+        next.videoH > 0 &&
+        (!_wasStreaming || next.videoW != _lastVideoW || next.videoH != _lastVideoH);
+    final leavingLive = _wasStreaming && !next.streaming;
+
+    _wasStreaming = next.streaming;
+    setState(() => _snap = next);
+
+    if (next.alwaysOnTop != prevPin) {
+      _applyPin(next.alwaysOnTop);
+    }
+    if (enteringLive) {
+      _lastVideoW = next.videoW;
+      _lastVideoH = next.videoH;
+      _recalcLiveFrameSize(next.videoW, next.videoH);
+    } else if (leavingLive) {
+      _lastVideoW = 0;
+      _lastVideoH = 0;
+      setState(() {
+        _frameW = _idleFrameW;
+        _frameH = _idleFrameH;
+      });
+      _syncWindowGeometry(center: false);
+    }
+  }
+
+  Future<void> _applyPin(bool on) async {
+    try {
+      await _winChannel.invokeMethod('setAlwaysOnTop', {'on': on});
+    } catch (_) {}
+  }
+
+  Future<void> _recalcLiveFrameSize(int vw, int vh) async {
+    final chromeH = PhoneFrame.headerHeight + PhoneFrame.navBarHeight;
+    final maxCanvasH = (_workH * 0.86) - chromeH;
+    final maxCanvasW = (_workW * 0.80) - _toolbarGap - FloatingToolbar.width;
+    final scale = math.min(math.min(maxCanvasW / vw, maxCanvasH / vh), 1.0);
+    final cw = (vw * scale).roundToDouble().clamp(300.0, maxCanvasW);
+    final ch = (vh * scale).roundToDouble().clamp(240.0, maxCanvasH);
+
+    setState(() {
+      _frameW = cw;
+      _frameH = ch + chromeH;
+    });
+    await _syncWindowGeometry(center: false);
+  }
+
+  double _panelWidth() {
+    switch (_panel) {
+      case _SidePanel.info:
+        return InfoPopover.width;
+      case _SidePanel.settings:
+        return SettingsPopover.width;
+      case _SidePanel.none:
+        return 0.0;
+    }
+  }
+
+  double _panelHeight() {
+    switch (_panel) {
+      case _SidePanel.info:
+        return InfoPopover.height;
+      case _SidePanel.settings:
+        return SettingsPopover.height;
+      case _SidePanel.none:
+        return 0.0;
+    }
+  }
+
+  Future<void> _syncWindowGeometry({bool center = false}) async {
+    final toolbarX = _frameW + _toolbarGap;
+    double totalW = toolbarX + FloatingToolbar.width;
+    double totalH = math.max(_frameH, FloatingToolbar.height);
+
+    final rects = <Map<String, double>>[
+      {'x': 0, 'y': 0, 'w': _frameW, 'h': _frameH},
+      {'x': toolbarX, 'y': 0, 'w': FloatingToolbar.width, 'h': FloatingToolbar.height},
+    ];
+
+    if (_panel != _SidePanel.none) {
+      final pw = _panelWidth();
+      final ph = _panelHeight();
+      final popX = toolbarX + FloatingToolbar.width + _popoverGap;
+      totalW = popX + pw;
+      if (ph > totalH) totalH = ph;
+      rects.add({'x': popX, 'y': 0, 'w': pw, 'h': ph});
+    }
+
+    try {
+      await _winChannel.invokeMethod('setBounds', {
+        'w': totalW.ceil(),
+        'h': totalH.ceil(),
+        'center': center,
+      });
+      await _winChannel.invokeMethod('setRegions', {
+        'rects': rects,
+        'radius': 0.0,
+      });
+    } catch (_) {}
+  }
+
+  void _togglePanel(_SidePanel target) {
+    setState(() => _panel = _panel == target ? _SidePanel.none : target);
+    _syncWindowGeometry();
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _bridge?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final toolbarX = _frameW + _toolbarGap;
+    final popX = toolbarX + FloatingToolbar.width + _popoverGap;
+
+    Widget popoverChild;
+    switch (_panel) {
+      case _SidePanel.info:
+        popoverChild = InfoPopover(
+          key: const ValueKey('info'),
+          snapshot: _snap,
+          onClose: () => _togglePanel(_SidePanel.info),
+        );
+      case _SidePanel.settings:
+        popoverChild = SettingsPopover(
+          key: const ValueKey('settings'),
+          snapshot: _snap,
+          onClose: () => _togglePanel(_SidePanel.settings),
+          onToggleOption: (bit) => _bridge?.toggleOption(bit),
+          onToggleSwapNavKeys: () => _bridge?.setSwapNavKeys(!_snap.swapNavKeys),
+          onPullClipboard: () => _bridge?.pullClipboard(),
+          onSwitchChannel: (m) => _bridge?.switchChannel(m),
+          onUnpairPeer: (pid) => _bridge?.unpairPeer(pid),
+        );
+      case _SidePanel.none:
+        popoverChild = const SizedBox.shrink(key: ValueKey('none'));
+    }
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            child: PhoneFrame(
+              snapshot: _snap,
+              textureId: _textureId,
+              width: _frameW,
+              height: _frameH,
+              onStartDrag: () => _winChannel.invokeMethod('startDrag'),
+              onMinimize: () => _winChannel.invokeMethod('minimize'),
+              onClose: () => _winChannel.invokeMethod('close'),
+              onBack: () => _bridge?.sendControl(McastCtl.action(McastCtl.back)),
+              onHome: () => _bridge?.sendControl(McastCtl.action(McastCtl.home)),
+              onRecents: () => _bridge?.sendControl(McastCtl.action(McastCtl.recents)),
+              onControl: (b) => _bridge?.sendControl(b),
+              onMove: (b) => _bridge?.sendMove(b),
+              onSyncClipboardOut: () => _bridge?.syncClipboardOut(),
+              onSwitchChannel: (m) => _bridge?.switchChannel(m),
+              onDismissNotice: () => _bridge?.dismissNotice(),
+            ),
+          ),
+          Positioned(
+            left: toolbarX,
+            top: 0,
+            child: FloatingToolbar(
+              snapshot: _snap,
+              infoOpen: _panel == _SidePanel.info,
+              settingsOpen: _panel == _SidePanel.settings,
+              onToggleAudio: () => _bridge?.toggleOption(McastOpt.audio),
+              onPullClipboard: () => _bridge?.pullClipboard(),
+              onTogglePin: () => _bridge?.setAlwaysOnTop(!_snap.alwaysOnTop),
+              onToggleInfo: () => _togglePanel(_SidePanel.info),
+              onToggleSettings: () => _togglePanel(_SidePanel.settings),
+              onDisconnect: () => _bridge?.disconnect(),
+            ),
+          ),
+          Positioned(
+            left: popX,
+            top: 0,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 180),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(-0.04, 0),
+                    end: Offset.zero,
+                  ).animate(anim),
+                  child: child,
+                ),
+              ),
+              child: popoverChild,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

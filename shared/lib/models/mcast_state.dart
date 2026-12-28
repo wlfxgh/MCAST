@@ -1,0 +1,242 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+/// Feature option bitmasks matching `core/src/protocol.rs::opt`.
+class McastOpt {
+  McastOpt._();
+
+  static const int clipboard = 1;
+  static const int control = 2;
+  static const int fec = 4;
+  static const int adaptive = 8;
+  static const int channel = 16;
+  static const int bluetooth = 32;
+  static const int audio = 64;
+  static const int defaultAll =
+      clipboard | control | fec | adaptive | channel | bluetooth | audio;
+
+  static const List<McastOptionItem> items = [
+    McastOptionItem(control, '鼠标键盘操控手机', '无障碍注入点击、滑动与输入'),
+    McastOptionItem(clipboard, '剪贴板同步', '电脑与手机双向同步文本'),
+    McastOptionItem(audio, '声音传输', '48 kHz 立体声低延迟传输'),
+    McastOptionItem(adaptive, '自适应码率', '拥塞时动态调节码率与帧率'),
+    McastOptionItem(fec, '前向纠错', '丢包明显时自动启用冗余纠错'),
+    McastOptionItem(channel, '延迟较高时提示切换信道', '必要时引导切至 2.4 GHz 备用信道'),
+    McastOptionItem(bluetooth, '蓝牙发现', '下次连接生效'),
+  ];
+}
+
+class McastOptionItem {
+  const McastOptionItem(this.bit, this.title, this.subtitle);
+
+  final int bit;
+  final String title;
+  final String subtitle;
+}
+
+/// Control message builders matching `core/src/protocol.rs::ctl`.
+class McastCtl {
+  McastCtl._();
+
+  static const int touchDownCode = 1;
+  static const int touchUpCode = 2;
+  static const int actionCode = 3;
+  static const int scrollCode = 4;
+  static const int textCode = 5;
+  static const int keyCode = 6;
+  static const int moveCode = 7;
+  static const int editCode = 13;
+  static const int clipPullCode = 14;
+
+  static const int phoneOwner = 1;
+  static const int pcOwner = 2;
+
+  static const int back = 1;
+  static const int home = 2;
+  static const int recents = 3;
+
+  static const int copy = 1;
+  static const int cut = 2;
+  static const int paste = 3;
+  static const int selectAll = 4;
+
+  static int _q(double v) => (v.clamp(0.0, 1.0) * 65535.0).round();
+
+  static Uint8List touch(int kind, double x, double y) {
+    final data = ByteData(5);
+    data.setUint8(0, kind);
+    data.setUint16(1, _q(x), Endian.big);
+    data.setUint16(3, _q(y), Endian.big);
+    return data.buffer.asUint8List();
+  }
+
+  static Uint8List touchDown(double x, double y) => touch(touchDownCode, x, y);
+  static Uint8List touchUp(double x, double y) => touch(touchUpCode, x, y);
+  static Uint8List move(double x, double y) => touch(moveCode, x, y);
+
+  static Uint8List scroll(double x, double y, int dy) {
+    final data = ByteData(7);
+    data.setUint8(0, scrollCode);
+    data.setUint16(1, _q(x), Endian.big);
+    data.setUint16(3, _q(y), Endian.big);
+    data.setInt16(5, dy.clamp(-32768, 32767), Endian.big);
+    return data.buffer.asUint8List();
+  }
+
+  static Uint8List action(int code) => Uint8List.fromList([actionCode, code]);
+  static Uint8List edit(int code) => Uint8List.fromList([editCode, code]);
+  static Uint8List clipPull() => Uint8List.fromList([clipPullCode]);
+
+  static Uint8List key(int code) {
+    final data = ByteData(3);
+    data.setUint8(0, keyCode);
+    data.setUint16(1, code, Endian.big);
+    return data.buffer.asUint8List();
+  }
+
+  static Uint8List text(String value) {
+    final bytes = utf8.encode(value);
+    final out = Uint8List(1 + bytes.length);
+    out[0] = textCode;
+    out.setRange(1, out.length, bytes);
+    return out;
+  }
+}
+
+class McastNotice {
+  const McastNotice({required this.text, required this.target});
+
+  final String text;
+  final int target;
+
+  factory McastNotice.fromJson(Map<String, dynamic> json) {
+    return McastNotice(
+      text: (json['text'] as String?) ?? '',
+      target: (json['target'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class McastSnapshot {
+  const McastSnapshot({
+    this.phase = 'idle',
+    this.status = '正在启动',
+    this.pairingCode = '',
+    this.gpuName = '',
+    this.streaming = false,
+    this.videoW = 0,
+    this.videoH = 0,
+    this.options = McastOpt.defaultAll,
+    this.alwaysOnTop = false,
+    this.swapNavKeys = false,
+    this.linkFreq = 0,
+    this.linkOwner = '',
+    this.channelTarget = 0,
+    this.notice,
+    this.fps = 0,
+    this.mbps = 0,
+    this.rttMs = 0,
+    this.lat50Ms = 0,
+    this.lat95Ms = 0,
+    this.loss = 0,
+    this.nacks = 0,
+    this.dropped = 0,
+    this.fecRecovered = 0,
+    this.audioLost = 0,
+    this.audioRecovered = 0,
+    this.pairIdShort = '',
+    this.pairedPeers = const [],
+  });
+
+  final String phase;
+  final String status;
+  final String pairingCode;
+  final String gpuName;
+  final bool streaming;
+  final int videoW;
+  final int videoH;
+  final int options;
+  final bool alwaysOnTop;
+  final bool swapNavKeys;
+  final int linkFreq;
+  final String linkOwner;
+  final int channelTarget;
+  final McastNotice? notice;
+  final double fps;
+  final double mbps;
+  final double rttMs;
+  final double lat50Ms;
+  final double lat95Ms;
+  final double loss;
+  final int nacks;
+  final int dropped;
+  final int fecRecovered;
+  final int audioLost;
+  final int audioRecovered;
+  final String pairIdShort;
+  final List<String> pairedPeers;
+
+  bool get isPairing => phase == 'pairing' && pairingCode.isNotEmpty;
+  bool get isConnected => phase == 'connected' || phase == 'streaming';
+  bool get audioEnabled => (options & McastOpt.audio) != 0;
+  bool get controlEnabled => (options & McastOpt.control) != 0;
+  bool get clipboardEnabled => (options & McastOpt.clipboard) != 0;
+  bool get channelEnabled => (options & McastOpt.channel) != 0;
+
+  String get bandLabel =>
+      linkFreq >= 5000 ? '5G' : (linkFreq >= 2400 ? '2.4G' : '');
+
+  int get wifiChannel => linkFreq >= 5000
+      ? (linkFreq - 5000) ~/ 5
+      : (linkFreq == 2484 ? 14 : (linkFreq >= 2412 ? (linkFreq - 2407) ~/ 5 : 0));
+
+  String get channelLabel =>
+      (bandLabel.isNotEmpty && wifiChannel > 0) ? '$bandLabel CH$wifiChannel' : '';
+
+  String get ownerLabel => linkOwner == 'phone'
+      ? '手机组主'
+      : (linkOwner == 'pc' ? '电脑组主' : '—');
+
+  bool isOptionEnabled(int bit) => (options & bit) != 0;
+
+  factory McastSnapshot.fromJsonString(String raw) {
+    final map = jsonDecode(raw) as Map<String, dynamic>;
+    return McastSnapshot.fromJson(map);
+  }
+
+  factory McastSnapshot.fromJson(Map<String, dynamic> json) {
+    final noticeRaw = json['notice'];
+    final peersRaw = json['pairedPeers'];
+    return McastSnapshot(
+      phase: (json['phase'] as String?) ?? 'idle',
+      status: (json['status'] as String?) ?? '',
+      pairingCode: (json['pairingCode'] as String?) ?? '',
+      gpuName: (json['gpuName'] as String?) ?? '',
+      streaming: (json['streaming'] as bool?) ?? false,
+      videoW: (json['videoW'] as num?)?.toInt() ?? 0,
+      videoH: (json['videoH'] as num?)?.toInt() ?? 0,
+      options: (json['options'] as num?)?.toInt() ?? McastOpt.defaultAll,
+      alwaysOnTop: (json['alwaysOnTop'] as bool?) ?? false,
+      swapNavKeys: (json['swapNavKeys'] as bool?) ?? false,
+      linkFreq: (json['linkFreq'] as num?)?.toInt() ?? 0,
+      linkOwner: (json['linkOwner'] as String?) ?? '',
+      channelTarget: (json['channelTarget'] as num?)?.toInt() ?? 0,
+      notice: noticeRaw is Map<String, dynamic> ? McastNotice.fromJson(noticeRaw) : null,
+      fps: (json['fps'] as num?)?.toDouble() ?? 0,
+      mbps: (json['mbps'] as num?)?.toDouble() ?? 0,
+      rttMs: (json['rttMs'] as num?)?.toDouble() ?? 0,
+      lat50Ms: (json['lat50Ms'] as num?)?.toDouble() ?? 0,
+      lat95Ms: (json['lat95Ms'] as num?)?.toDouble() ?? 0,
+      loss: (json['loss'] as num?)?.toDouble() ?? 0,
+      nacks: (json['nacks'] as num?)?.toInt() ?? 0,
+      dropped: (json['dropped'] as num?)?.toInt() ?? 0,
+      fecRecovered: (json['fecRecovered'] as num?)?.toInt() ?? 0,
+      audioLost: (json['audioLost'] as num?)?.toInt() ?? 0,
+      audioRecovered: (json['audioRecovered'] as num?)?.toInt() ?? 0,
+      pairIdShort: (json['pairIdShort'] as String?) ?? '',
+      pairedPeers: peersRaw is List
+          ? peersRaw.map((e) => e.toString()).toList(growable: false)
+          : const [],
+    );
+  }
+}

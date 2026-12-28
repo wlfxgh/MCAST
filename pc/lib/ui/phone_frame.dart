@@ -1,0 +1,750 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:mcast_shared/mcast_shared.dart';
+
+/// Main PC frame with live top-bar telemetry, whitepaper idle cover, and bottom Android nav keys.
+class PhoneFrame extends StatefulWidget {
+  const PhoneFrame({
+    super.key,
+    required this.snapshot,
+    required this.textureId,
+    required this.width,
+    required this.height,
+    required this.onStartDrag,
+    required this.onMinimize,
+    required this.onClose,
+    required this.onBack,
+    required this.onHome,
+    required this.onRecents,
+    required this.onControl,
+    required this.onMove,
+    required this.onSyncClipboardOut,
+    required this.onSwitchChannel,
+    required this.onDismissNotice,
+  });
+
+  final McastSnapshot snapshot;
+  final int textureId;
+  final double width;
+  final double height;
+  final VoidCallback onStartDrag;
+  final VoidCallback onMinimize;
+  final VoidCallback onClose;
+  final VoidCallback onBack;
+  final VoidCallback onHome;
+  final VoidCallback onRecents;
+  final ValueChanged<Uint8List> onControl;
+  final ValueChanged<Uint8List> onMove;
+  final VoidCallback onSyncClipboardOut;
+  final ValueChanged<int> onSwitchChannel;
+  final VoidCallback onDismissNotice;
+
+  static const double headerHeight = 36.0;
+  static const double navBarHeight = 42.0;
+
+  @override
+  State<PhoneFrame> createState() => _PhoneFrameState();
+}
+
+class _PhoneFrameState extends State<PhoneFrame> {
+  final _focusNode = FocusNode();
+  bool _dragging = false;
+  Offset _lastNorm = Offset.zero;
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Offset _norm(Offset local, Size box) {
+    final nx = (local.dx / box.width.clamp(1.0, double.infinity)).clamp(0.0, 1.0);
+    final ny = (local.dy / box.height.clamp(1.0, double.infinity)).clamp(0.0, 1.0);
+    return Offset(nx, ny);
+  }
+
+  Color _stateColor() {
+    if (widget.snapshot.streaming || widget.snapshot.phase == 'connected') return McastColors.ok;
+    if (widget.snapshot.isPairing || widget.snapshot.phase == 'switching') return McastColors.warn;
+    if (widget.snapshot.phase == 'error') return McastColors.danger;
+    if (widget.snapshot.phase == 'scanning' || widget.snapshot.phase == 'idle') {
+      return McastColors.steelMid;
+    }
+    return McastColors.deepOcean;
+  }
+
+  int? _androidKeyCode(LogicalKeyboardKey key) {
+    if (key == LogicalKeyboardKey.backspace) return 67;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) return 66;
+    if (key == LogicalKeyboardKey.delete) return 112;
+    if (key == LogicalKeyboardKey.arrowLeft) return 21;
+    if (key == LogicalKeyboardKey.arrowRight) return 22;
+    if (key == LogicalKeyboardKey.arrowUp) return 19;
+    if (key == LogicalKeyboardKey.arrowDown) return 20;
+    if (key == LogicalKeyboardKey.tab) return 61;
+    if (key == LogicalKeyboardKey.home) return 122;
+    if (key == LogicalKeyboardKey.end) return 123;
+    return null;
+  }
+
+  KeyEventResult _handleKey(FocusNode _, KeyEvent event) {
+    if (!widget.snapshot.streaming || !widget.snapshot.controlEnabled) {
+      return KeyEventResult.ignored;
+    }
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final ctrl = HardwareKeyboard.instance.isControlPressed;
+    final key = event.logicalKey;
+
+    if (ctrl) {
+      if (key == LogicalKeyboardKey.keyC) {
+        widget.onControl(McastCtl.edit(McastCtl.copy));
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyX) {
+        widget.onControl(McastCtl.edit(McastCtl.cut));
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyV) {
+        widget.onSyncClipboardOut();
+        widget.onControl(McastCtl.edit(McastCtl.paste));
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyA) {
+        widget.onControl(McastCtl.edit(McastCtl.selectAll));
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (key == LogicalKeyboardKey.escape) {
+      widget.onControl(McastCtl.action(McastCtl.back));
+      return KeyEventResult.handled;
+    }
+
+    final code = _androidKeyCode(key);
+    if (code != null) {
+      widget.onControl(McastCtl.key(code));
+      return KeyEventResult.handled;
+    }
+
+    final ch = event.character;
+    if (ch != null && ch.isNotEmpty && ch.codeUnitAt(0) >= 0x20) {
+      widget.onControl(McastCtl.text(ch));
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.snapshot;
+    final stateColor = _stateColor();
+    final showChips = s.isConnected || s.streaming;
+
+    return Container(
+      width: widget.width,
+      height: widget.height,
+      decoration: BoxDecoration(
+        color: McastColors.surface,
+        borderRadius: BorderRadius.zero,
+        border: Border.all(color: McastColors.borderStrong, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          // Slim top bar with real-time link telemetry (channel, bandwidth, fps/rtt)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: (_) => widget.onStartDrag(),
+            child: Container(
+              height: PhoneFrame.headerHeight,
+              padding: const EdgeInsets.only(left: 11, right: 5),
+              decoration: const BoxDecoration(
+                color: McastColors.surface,
+                border: Border(bottom: BorderSide(color: McastColors.border, width: 1)),
+              ),
+              child: Row(
+                children: [
+                  const McastLogo(size: 20, variant: McastLogoVariant.pc),
+                  const SizedBox(width: 7),
+                  const Text(
+                    'MCAST',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.4,
+                      color: McastColors.ink,
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: stateColor,
+                      borderRadius: BorderRadius.circular(1),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: showChips
+                        ? SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                if (s.channelLabel.isNotEmpty) ...[
+                                  _TopChip(s.channelLabel),
+                                  const SizedBox(width: 5),
+                                ],
+                                if (s.streaming) ...[
+                                  _TopChip('${s.mbps.toStringAsFixed(1)} Mbps'),
+                                  const SizedBox(width: 5),
+                                  _TopChip('${s.fps.round()} fps · ${s.rttMs.toStringAsFixed(0)} ms'),
+                                ],
+                              ],
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  _CaptionButton(
+                    tooltip: '最小化',
+                    hoverBg: McastColors.surfaceHover,
+                    hoverBorder: McastColors.borderStrong,
+                    onTap: widget.onMinimize,
+                    child: Container(width: 10, height: 1.5, color: McastColors.ink),
+                  ),
+                  _CaptionButton(
+                    tooltip: '退出',
+                    hoverBg: McastColors.danger,
+                    hoverBorder: McastColors.danger,
+                    onTap: widget.onClose,
+                    hoverIconColor: Colors.white,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Optional channel notice strip
+          if (s.notice != null)
+            _NoticeStrip(
+              notice: s.notice!,
+              onAccept: () => widget.onSwitchChannel(s.notice!.target),
+              onDismiss: widget.onDismissNotice,
+            ),
+
+          // Video canvas or animated cool-tech whitepaper idle cover
+          Expanded(
+            child: Focus(
+              focusNode: _focusNode,
+              onKeyEvent: _handleKey,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final box = Size(constraints.maxWidth, constraints.maxHeight);
+                  if (s.streaming && widget.textureId >= 0) {
+                    return ColoredBox(
+                      color: Colors.black,
+                      child: Listener(
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: (e) {
+                          _focusNode.requestFocus();
+                          if (e.buttons == kSecondaryMouseButton) {
+                            widget.onControl(McastCtl.action(McastCtl.back));
+                            return;
+                          }
+                          if (e.buttons == kMiddleMouseButton) {
+                            widget.onControl(McastCtl.action(McastCtl.home));
+                            return;
+                          }
+                          if (e.buttons == kPrimaryMouseButton && s.controlEnabled) {
+                            _dragging = true;
+                            _lastNorm = _norm(e.localPosition, box);
+                            widget.onControl(McastCtl.touchDown(_lastNorm.dx, _lastNorm.dy));
+                          }
+                        },
+                        onPointerMove: (e) {
+                          if (_dragging && s.controlEnabled) {
+                            _lastNorm = _norm(e.localPosition, box);
+                            widget.onMove(McastCtl.move(_lastNorm.dx, _lastNorm.dy));
+                          }
+                        },
+                        onPointerUp: (e) {
+                          if (_dragging) {
+                            _dragging = false;
+                            final n = _norm(e.localPosition, box);
+                            widget.onControl(McastCtl.touchUp(n.dx, n.dy));
+                          }
+                        },
+                        onPointerCancel: (_) {
+                          if (_dragging) {
+                            _dragging = false;
+                            widget.onControl(McastCtl.touchUp(_lastNorm.dx, _lastNorm.dy));
+                          }
+                        },
+                        onPointerSignal: (signal) {
+                          if (signal is PointerScrollEvent && s.controlEnabled) {
+                            final n = _norm(signal.localPosition, box);
+                            final dy = (-signal.scrollDelta.dy * 2.0).round();
+                            if (dy != 0) {
+                              widget.onControl(McastCtl.scroll(n.dx, n.dy, dy));
+                            }
+                          }
+                        },
+                        child: Texture(textureId: widget.textureId),
+                      ),
+                    );
+                  }
+                  return _IdleOverlay(snapshot: s);
+                },
+              ),
+            ),
+          ),
+
+          // Bottom Android navigation bar (三大金刚键)
+          Container(
+            height: PhoneFrame.navBarHeight,
+            decoration: const BoxDecoration(
+              color: McastColors.surface,
+              border: Border(top: BorderSide(color: McastColors.border, width: 1)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _NavKeyButton(
+                    icon: s.swapNavKeys ? 'application-menu' : 'return',
+                    tooltip: s.swapNavKeys ? '多任务' : '返回',
+                    enabled: s.controlEnabled,
+                    onTap: s.swapNavKeys ? widget.onRecents : widget.onBack,
+                  ),
+                ),
+                Container(width: 1, height: 22, color: McastColors.borderSubtle),
+                Expanded(
+                  child: _NavKeyButton(
+                    icon: 'home',
+                    tooltip: '主页',
+                    enabled: s.controlEnabled,
+                    onTap: widget.onHome,
+                  ),
+                ),
+                Container(width: 1, height: 22, color: McastColors.borderSubtle),
+                Expanded(
+                  child: _NavKeyButton(
+                    icon: s.swapNavKeys ? 'return' : 'application-menu',
+                    tooltip: s.swapNavKeys ? '返回' : '多任务',
+                    enabled: s.controlEnabled,
+                    onTap: s.swapNavKeys ? widget.onBack : widget.onRecents,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TopChip extends StatelessWidget {
+  const _TopChip(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: McastColors.bg,
+        borderRadius: BorderRadius.circular(McastRadius.sm),
+        border: Border.all(color: McastColors.border, width: 1),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          color: McastColors.ink,
+          fontFamily: 'monospace',
+        ),
+      ),
+    );
+  }
+}
+
+class _NavKeyButton extends StatefulWidget {
+  const _NavKeyButton({
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String icon;
+  final String tooltip;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  State<_NavKeyButton> createState() => _NavKeyButtonState();
+}
+
+class _NavKeyButtonState extends State<_NavKeyButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        cursor: widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: TactilePress(
+          scale: 0.92,
+          enabled: widget.enabled,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 110),
+            color: (_hover && widget.enabled) ? McastColors.surfaceHover : McastColors.surface,
+            alignment: Alignment.center,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              child: IconParkIcon(
+                widget.icon,
+                key: ValueKey(widget.icon),
+                size: 18,
+                color: widget.enabled ? McastColors.ink : McastColors.textMuted,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CaptionButton extends StatefulWidget {
+  const _CaptionButton({
+    required this.tooltip,
+    required this.onTap,
+    required this.hoverBg,
+    required this.hoverBorder,
+    this.child,
+    this.hoverIconColor = McastColors.ink,
+  });
+
+  final String tooltip;
+  final VoidCallback onTap;
+  final Color hoverBg;
+  final Color hoverBorder;
+  final Widget? child;
+  final Color hoverIconColor;
+
+  @override
+  State<_CaptionButton> createState() => _CaptionButtonState();
+}
+
+class _CaptionButtonState extends State<_CaptionButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        cursor: SystemMouseCursors.click,
+        child: TactilePress(
+          scale: 0.9,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 110),
+            width: 26,
+            height: 24,
+            margin: const EdgeInsets.only(left: 2),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: _hover ? widget.hoverBg : McastColors.surface,
+              borderRadius: BorderRadius.circular(McastRadius.sm),
+              border: Border.all(
+                color: _hover ? widget.hoverBorder : McastColors.surface,
+                width: 1,
+              ),
+            ),
+            child: widget.child ??
+                IconParkIcon(
+                  'close',
+                  size: 12,
+                  color: _hover ? widget.hoverIconColor : McastColors.ink,
+                ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NoticeStrip extends StatelessWidget {
+  const _NoticeStrip({
+    required this.notice,
+    required this.onAccept,
+    required this.onDismiss,
+  });
+
+  final McastNotice notice;
+  final VoidCallback onAccept;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final acceptLabel = notice.target == McastCtl.phoneOwner
+        ? '切换'
+        : notice.target == McastCtl.pcOwner
+            ? '切回'
+            : null;
+    final dismissLabel = notice.target == McastCtl.phoneOwner
+        ? '忽略'
+        : notice.target == McastCtl.pcOwner
+            ? '保持'
+            : '知道了';
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+      decoration: const BoxDecoration(
+        color: McastColors.warnSurface,
+        border: Border(
+          left: BorderSide(color: McastColors.warn, width: 3),
+          bottom: BorderSide(color: McastColors.borderStrong, width: 1),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              notice.text.replaceAll('\n', ' '),
+              style: const TextStyle(fontSize: 11, color: McastColors.ink, height: 1.3),
+            ),
+          ),
+          const SizedBox(width: 6),
+          if (acceptLabel != null) ...[
+            _MiniActionButton(label: acceptLabel, primary: true, onTap: onAccept),
+            const SizedBox(width: 5),
+          ],
+          _MiniActionButton(label: dismissLabel, primary: false, onTap: onDismiss),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniActionButton extends StatelessWidget {
+  const _MiniActionButton({required this.label, required this.primary, required this.onTap});
+
+  final String label;
+  final bool primary;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: TactilePress(
+        scale: 0.94,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          decoration: BoxDecoration(
+            color: primary ? McastColors.ink : McastColors.surface,
+            borderRadius: BorderRadius.circular(McastRadius.sm),
+            border: Border.all(color: McastColors.ink, width: 1),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: primary ? Colors.white : McastColors.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IdleOverlay extends StatelessWidget {
+  const _IdleOverlay({required this.snapshot});
+
+  final McastSnapshot snapshot;
+
+  Color _accentPigment() {
+    if (snapshot.isPairing || snapshot.phase == 'switching') return McastColors.warn;
+    if (snapshot.phase == 'error') return McastColors.danger;
+    if (snapshot.phase == 'connected' || snapshot.streaming) return McastColors.ok;
+    return McastColors.deepOcean;
+  }
+
+  bool _isScanningPhase() {
+    final p = snapshot.phase;
+    return p == 'scanning' || p == 'linking' || p == 'probing' || p == 'switching';
+  }
+
+  String _headline() {
+    if (snapshot.isPairing) return '配对码';
+    if (snapshot.phase == 'switching') return '切换信道';
+    if (snapshot.phase == 'probing') return '检测链路';
+    if (snapshot.phase == 'handshaking') return '加密握手';
+    if (snapshot.phase == 'linking') return '正在直连';
+    if (snapshot.phase == 'connected') return '已连接';
+    if (snapshot.phase == 'error') return '连接异常';
+    return '等待连接';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pigment = _accentPigment();
+    final headline = _headline();
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        WhitepaperFacetCover(
+          accentColor: pigment,
+          compact: false,
+          activeScan: _isScanningPhase(),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 26, right: 24, top: 28, bottom: 26),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    width: 10,
+                    height: 4,
+                    color: pigment,
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    'PC DISPLAY · ${snapshot.phase.toUpperCase()}',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                      color: McastColors.ink,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, anim) {
+                  return FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.12),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
+                    ),
+                  );
+                },
+                child: Container(
+                  key: ValueKey('${snapshot.phase}-${snapshot.pairingCode}'),
+                  decoration: BoxDecoration(
+                    color: McastColors.surface,
+                    borderRadius: BorderRadius.circular(McastRadius.sm),
+                    border: Border.all(color: McastColors.borderStrong, width: 1.2),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: IntrinsicHeight(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(width: 4.5, color: pigment),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 18, 12),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                headline,
+                                style: const TextStyle(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.1,
+                                  letterSpacing: 0.4,
+                                  color: McastColors.ink,
+                                ),
+                              ),
+                              if (snapshot.isPairing) ...[
+                                const SizedBox(height: 12),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: snapshot.pairingCode.split('').map((d) {
+                                    return Container(
+                                      width: 34,
+                                      height: 42,
+                                      margin: const EdgeInsets.only(right: 5),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: McastColors.bg,
+                                        borderRadius: BorderRadius.circular(McastRadius.sm),
+                                        border: Border.all(color: McastColors.ink, width: 1.5),
+                                      ),
+                                      child: Text(
+                                        d,
+                                        style: const TextStyle(
+                                          fontSize: 21,
+                                          fontWeight: FontWeight.w800,
+                                          color: McastColors.ink,
+                                          fontFamily: 'monospace',
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ] else if (snapshot.phase == 'error' && snapshot.status.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 280),
+                                  child: Text(
+                                    snapshot.status.replaceAll('\n', ' '),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: McastColors.danger,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
