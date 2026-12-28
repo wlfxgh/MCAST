@@ -77,7 +77,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
   static const _method = MethodChannel('mcast/mobile');
   static const _events = EventChannel('mcast/mobile_events');
 
-  final _codeCtrl = TextEditingController();
+  String _code = '';
   StreamSubscription<dynamic>? _sub;
   _MobileState _state = const _MobileState();
 
@@ -86,8 +86,18 @@ class _MobileHomePageState extends State<MobileHomePage> {
     super.initState();
     _loadInitial();
     _sub = _events.receiveBroadcastStream().listen((event) {
-      if (event is Map && mounted) {
-        setState(() => _state = _MobileState.fromMap(event));
+      if (event is Map) {
+        _applyState(_MobileState.fromMap(event));
+      }
+    });
+  }
+
+  void _applyState(_MobileState next) {
+    if (!mounted) return;
+    setState(() {
+      _state = next;
+      if (!next.needsCode && _code.isNotEmpty) {
+        _code = '';
       }
     });
   }
@@ -95,8 +105,8 @@ class _MobileHomePageState extends State<MobileHomePage> {
   Future<void> _loadInitial() async {
     try {
       final res = await _method.invokeMapMethod<Object?, Object?>('getState');
-      if (res != null && mounted) {
-        setState(() => _state = _MobileState.fromMap(res));
+      if (res != null) {
+        _applyState(_MobileState.fromMap(res));
       }
     } catch (_) {}
   }
@@ -104,18 +114,44 @@ class _MobileHomePageState extends State<MobileHomePage> {
   @override
   void dispose() {
     _sub?.cancel();
-    _codeCtrl.dispose();
     super.dispose();
+  }
+
+  void _appendDigit(String digit) {
+    if (!_state.needsCode || _code.length >= 6) return;
+    HapticFeedback.selectionClick();
+    setState(() => _code += digit);
+  }
+
+  void _backspace() {
+    if (_code.isEmpty) return;
+    HapticFeedback.selectionClick();
+    setState(() => _code = _code.substring(0, _code.length - 1));
+  }
+
+  void _clearCode() {
+    if (_code.isEmpty) return;
+    HapticFeedback.selectionClick();
+    setState(() => _code = '');
+  }
+
+  Future<void> _submitPairCode() async {
+    if (_code.length != 6) return;
+    final code = _code;
+    setState(() => _code = '');
+    await _method.invokeMethod('submitPairCode', {'code': code});
+  }
+
+  Future<void> _cancelPairing() async {
+    setState(() => _code = '');
+    await _method.invokeMethod('disconnect');
   }
 
   Future<void> _primaryAction() async {
     if (_state.isIdle) {
       await _method.invokeMethod('connect');
     } else if (_state.needsCode) {
-      final code = _codeCtrl.text.trim();
-      if (code.length != 6) return;
-      await _method.invokeMethod('submitPairCode', {'code': code});
-      _codeCtrl.clear();
+      await _submitPairCode();
     } else if (_state.isReady) {
       await _method.invokeMethod('startCapture');
     } else {
@@ -312,67 +348,18 @@ class _MobileHomePageState extends State<MobileHomePage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Primary chamfered button & pairing input band
+              // Primary chamfered button band
               Container(
                 color: McastColors.surface,
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: _state.needsCode
-                          ? Padding(
-                              key: const ValueKey('pair-input'),
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: TextField(
-                                controller: _codeCtrl,
-                                keyboardType: TextInputType.number,
-                                maxLength: 6,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 10,
-                                  color: McastColors.ink,
-                                  fontFamily: 'monospace',
-                                ),
-                                decoration: InputDecoration(
-                                  counterText: '',
-                                  hintText: '6 位配对码',
-                                  hintStyle: const TextStyle(
-                                    fontSize: 14,
-                                    letterSpacing: 1.5,
-                                    color: McastColors.textMuted,
-                                  ),
-                                  filled: true,
-                                  fillColor: McastColors.bg,
-                                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(McastRadius.sm),
-                                    borderSide: const BorderSide(color: McastColors.ink, width: 1.5),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(McastRadius.sm),
-                                    borderSide: const BorderSide(color: McastColors.ink, width: 1.5),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(McastRadius.sm),
-                                    borderSide: const BorderSide(
-                                      color: McastColors.deepOcean,
-                                      width: 2,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            )
-                          : const SizedBox.shrink(key: ValueKey('no-input')),
-                    ),
                     TactilePress(
                       scale: 0.97,
                       onTap: _primaryAction,
                       child: ChamferPanel(
-                        height: _state.needsCode ? 64 : 68,
+                        height: 68,
                         cut: 14,
                         fillColor: action.fill,
                         borderColor: McastColors.ink,
@@ -562,6 +549,225 @@ class _MobileHomePageState extends State<MobileHomePage> {
     );
   }
 
+  Widget _buildPairingDeck(double width) {
+    final slotGap = width < 340 ? 6.0 : 8.0;
+    final ready = _code.length == 6;
+
+    Widget digitRow(List<String> digits) {
+      return Row(
+        children: [
+          for (int i = 0; i < digits.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: _KeypadButton(
+                key: ValueKey('keypad-${digits[i]}'),
+                label: digits[i],
+                onTap: () => _appendDigit(digits[i]),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    return SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: Container(
+            color: McastColors.surface,
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(width: 8, height: 4, color: McastColors.warn),
+                    const SizedBox(width: 7),
+                    const Text(
+                      '输入 6 位配对码',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: McastColors.textSecondary,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${_code.length}/6',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'monospace',
+                        color: ready ? McastColors.deepOcean : McastColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    for (int i = 0; i < 6; i++) ...[
+                      if (i > 0) SizedBox(width: slotGap),
+                      Expanded(
+                        child: AnimatedContainer(
+                          key: ValueKey('pair-slot-$i'),
+                          duration: const Duration(milliseconds: 120),
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: i < _code.length ? McastColors.bg : McastColors.surface,
+                            borderRadius: BorderRadius.circular(McastRadius.sm),
+                            border: i == _code.length
+                                ? Border.all(color: McastColors.deepOcean, width: 2)
+                                : Border.all(
+                                    color: i < _code.length ? McastColors.ink : McastColors.border,
+                                    width: 1.2,
+                                  ),
+                          ),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Text(
+                                i < _code.length ? _code[i] : '',
+                                style: const TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
+                                  color: McastColors.ink,
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                              if (i == _code.length)
+                                Positioned(
+                                  bottom: 8,
+                                  child: Container(
+                                    width: 16,
+                                    height: 2.5,
+                                    color: McastColors.deepOcean,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Column(
+                  children: [
+                    digitRow(const ['1', '2', '3']),
+                    const SizedBox(height: 8),
+                    digitRow(const ['4', '5', '6']),
+                    const SizedBox(height: 8),
+                    digitRow(const ['7', '8', '9']),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _KeypadButton(
+                            key: const ValueKey('keypad-clear'),
+                            label: '清空',
+                            secondary: true,
+                            enabled: _code.isNotEmpty,
+                            onTap: _clearCode,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _KeypadButton(
+                            key: const ValueKey('keypad-0'),
+                            label: '0',
+                            onTap: () => _appendDigit('0'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _KeypadButton(
+                            key: const ValueKey('keypad-backspace'),
+                            icon: Icons.backspace_outlined,
+                            secondary: true,
+                            enabled: _code.isNotEmpty,
+                            onTap: _backspace,
+                            onLongPress: _clearCode,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    TactilePress(
+                      scale: 0.96,
+                      onTap: _cancelPairing,
+                      child: Container(
+                        key: const ValueKey('pair-cancel'),
+                        width: 88,
+                        height: 54,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: McastColors.surface,
+                          borderRadius: BorderRadius.circular(McastRadius.sm),
+                          border: Border.all(color: McastColors.borderStrong, width: 1.2),
+                        ),
+                        child: const Text(
+                          '取消',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: McastColors.ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TactilePress(
+                        scale: 0.97,
+                        enabled: ready,
+                        onTap: _submitPairCode,
+                        child: ChamferPanel(
+                          key: const ValueKey('pair-submit'),
+                          height: 54,
+                          cut: 12,
+                          fillColor: ready ? McastColors.deepOcean : McastColors.steelMid,
+                          borderColor: ready ? McastColors.ink : McastColors.borderStrong,
+                          borderWidth: 1.2,
+                          spliceColor: ready ? McastColors.signalBlue : McastColors.steelDark,
+                          spliceWidth: 30,
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              IconParkIcon('protect', size: 20, color: Colors.white),
+                              SizedBox(width: 8),
+                              Text(
+                                '验证配对',
+                                style: TextStyle(
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.0,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pigment = _accentPigment();
@@ -572,29 +778,105 @@ class _MobileHomePageState extends State<MobileHomePage> {
       backgroundColor: McastColors.bg,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final isCompactHeight = constraints.maxHeight < 600;
-          if (isCompactHeight) {
-            return SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(height: 290, child: _buildUpperStage(pad, pigment, stripe)),
-                  Container(height: 1, color: McastColors.borderStrong),
-                  _buildControlDeck(constraints.maxWidth),
-                ],
+          final minStageHeight = (pad.top + 190.0).clamp(210.0, 260.0);
+          return CustomScrollView(
+            physics: const ClampingScrollPhysics(),
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: minStageHeight),
+                        child: _buildUpperStage(pad, pigment, stripe),
+                      ),
+                    ),
+                    Container(height: 1, color: McastColors.borderStrong),
+                    if (_state.needsCode)
+                      _buildPairingDeck(constraints.maxWidth)
+                    else
+                      _buildControlDeck(constraints.maxWidth),
+                  ],
+                ),
               ),
-            );
-          }
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: _buildUpperStage(pad, pigment, stripe)),
-              Container(height: 1, color: McastColors.borderStrong),
-              _buildControlDeck(constraints.maxWidth),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _KeypadButton extends StatefulWidget {
+  const _KeypadButton({
+    super.key,
+    this.label,
+    this.icon,
+    this.secondary = false,
+    this.enabled = true,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  final String? label;
+  final IconData? icon;
+  final bool secondary;
+  final bool enabled;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  State<_KeypadButton> createState() => _KeypadButtonState();
+}
+
+class _KeypadButtonState extends State<_KeypadButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.enabled;
+    final fg = widget.secondary
+        ? (active ? McastColors.ink : McastColors.textMuted)
+        : McastColors.ink;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: active ? (_) => setState(() => _down = true) : null,
+      onTapUp: active ? (_) => setState(() => _down = false) : null,
+      onTapCancel: active ? () => setState(() => _down = false) : null,
+      onTap: active ? widget.onTap : null,
+      onLongPress: active ? widget.onLongPress : null,
+      child: AnimatedScale(
+        scale: _down ? 0.95 : 1.0,
+        duration: const Duration(milliseconds: 90),
+        curve: Curves.easeOutCubic,
+        child: Container(
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: widget.secondary ? McastColors.surfaceSubtle : McastColors.bg,
+            borderRadius: BorderRadius.circular(McastRadius.sm),
+            border: widget.secondary
+                ? Border.all(
+                    color: active ? McastColors.borderStrong : McastColors.border,
+                    width: 1,
+                  )
+                : Border.all(color: McastColors.borderStrong, width: 1.1),
+          ),
+          child: widget.icon != null
+              ? Icon(widget.icon, size: 20, color: fg)
+              : Text(
+                  widget.label ?? '',
+                  style: TextStyle(
+                    fontSize: widget.secondary ? 13.5 : 21,
+                    fontWeight: widget.secondary ? FontWeight.w700 : FontWeight.w800,
+                    fontFamily: widget.secondary ? null : 'monospace',
+                    color: fg,
+                  ),
+                ),
+        ),
       ),
     );
   }
