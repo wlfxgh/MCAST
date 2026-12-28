@@ -30,9 +30,9 @@ Windows 电脑与 Android 手机之间的近距离无线投屏与操控工具。
 ## 安装与使用
 
 1. **Windows 端**：
-   - **安装版（推荐）**：双击运行 `MCAST-0.1.0-windows-x64-setup.exe` 按向导完成按用户安装（自动创建快捷方式，升级保留身份密钥，卸载自动删除 CNG 身份密钥与本地数据，首次启动请在 Windows 防火墙弹窗点击“允许”）。
-   - **便携版**：解压 `MCAST-0.1.0-windows-x64.zip` 直接运行 `mcast_pc.exe`（压缩包内亦附带 `install.ps1` / `uninstall.ps1`）。
-2. **Android 端**：安装 `MCAST-0.1.0-android-arm64.apk`，按界面提示开启「无障碍操控」与「系统声音」权限。
+   - **安装版（推荐）**：双击运行 `MCAST-<版本>-windows-x64-setup.exe` 按向导完成按用户安装（自动创建快捷方式，升级保留身份密钥，卸载自动删除 CNG 身份密钥与本地数据，首次启动请在 Windows 防火墙弹窗点击“允许”）。
+   - **便携版**：解压 `MCAST-<版本>-windows-x64.zip` 直接运行 `mcast_pc.exe`（压缩包内亦附带 `install.ps1` / `uninstall.ps1`）。
+2. **Android 端**：安装 `MCAST-<版本>-android-arm64.apk`，按界面提示开启「无障碍操控」与「系统声音」权限。
 3. **首次配对**：先启动电脑端，再在手机端点击「连接电脑」，输入电脑窗口显示的 6 位配对码并允许录屏即可开始投屏；后续重连自动免码认证。
 4. **卸载与数据清理**：Windows 端通过系统“应用和功能”或运行 `uninstall.ps1` 可卸载并主动删除 CNG 身份密钥（`MCAST-identity`）及 `%LOCALAPPDATA%\MCAST\` 数据；Android 端卸载应用后 Android Keystore 密钥自动清除。
 
