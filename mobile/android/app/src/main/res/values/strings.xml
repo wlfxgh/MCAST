@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MCAST</string>
+    <string name="control_desc">允许 MCAST 接收电脑端的鼠标和键盘操作，并在点击复制时同步剪贴板。</string>
+</resources>
