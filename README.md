@@ -1,0 +1,39 @@
+# MCAST
+
+Windows 电脑与 Android 手机之间的近距离无线投屏与操控工具。通过 **Wi-Fi Direct** 直连传输音视频与控制指令，使用 **BLE** 低功耗广播辅助发现，无需路由器或数据线，同时保留双方原有的 Wi-Fi 上网连接。
+
+## 主要特性
+
+- **低延迟硬件编解码与零拷贝显示**：Android 端 `MediaProjection` + 硬件 H.264 编码，PC 端 D3D11 + Media Foundation 硬解，通过 DXGI 共享 GPU 纹理直出至 Flutter 画面框。
+- **弱网抗丢包与自适应码率**：自定义 UDP 传输协议，支持 NACK 重传、Reed-Solomon（GF(2⁸)）前向纠错、拥塞时动态调节码率与帧率。
+- **鼠键操控与双向剪贴板**：PC 端鼠标点击、滑动、滚轮与键盘输入经 Android 无障碍服务执行，支持双向文本剪贴板同步，底栏内置三大金刚键并支持调换返回与多任务键位置。
+- **低延迟声音同步**：48 kHz 立体声 PCM16（5 ms 分包），支持静音抑制、单包 NACK 与 WASAPI 共享模式自适应预缓冲播放。
+- **端到端加密与隐私配对**：Noise_NN_25519_ChaChaPoly_SHA256 + SPAKE2 一次性 6 位配对码 + P-256 身份签名 + `PairID` 绑定信任；BLE 广播仅含轮换隐私提示，支持多设备优选与冷却退避。
+- **备用信道切换**：默认 PC 组主，延迟偏高时可提示用户切换至手机 2.4 GHz 备用信道，并在拒绝/超时时自动回退恢复。
+- **界面设计**：冷峻科技白皮书几何视觉风格，PC 端与移动端独立配套图标与动态封面；PC 端侧边工具栏独立悬浮在画面框外，顶栏实时展示无线信道、带宽与帧率延迟，详细连接与显卡信息收拢至独立信息面板。
+
+## 目录结构
+
+| 目录 | 说明 |
+| --- | --- |
+| `core/` | Rust 核心协议、配对、发现、FEC、视频/音频与加密会话引擎 |
+| `shared/` | 双端共用 Flutter 主题、状态模型、白皮书封面、图标与 IconPark 资源 |
+| `pc/` | Windows 端 Flutter 桌面应用、`pc/native/` Rust 原生库与 D3D11 共享纹理插件 |
+| `mobile/` | Android 端 Flutter 应用、`mobile/native/` JNI 桥接与 Kotlin 原生服务 |
+| `installer/` | Windows 按用户安装与卸载脚本（升级保留身份密钥，卸载主动删除 CNG 密钥） |
+
+## 环境要求
+
+- **Windows**：Windows 10 1809（build 17763）或 Windows 11（64 位，具备支持 D3D11 / Media Foundation 的显卡，不含缺少媒体组件的 Windows N 版）。
+- **Android**：Android 13（API 33）及以上，`arm64-v8a` 设备。
+
+## 安装与使用
+
+1. **Windows 端**：解压 `MCAST-0.1.0-windows-x64.zip`，直接运行 `mcast_pc.exe`，或执行 `install.ps1` 安装到 `%LOCALAPPDATA%\Programs\MCAST\` 并创建开始菜单快捷方式（首次启动请在 Windows 防火墙弹窗点击“允许”）。
+2. **Android 端**：安装 `MCAST-0.1.0-android-arm64.apk`，按界面提示开启「无障碍操控」与「系统声音」权限。
+3. **首次配对**：先启动电脑端，再在手机端点击「连接电脑」，输入电脑窗口显示的 6 位配对码并允许录屏即可开始投屏；后续重连自动免码认证。
+4. **卸载与数据清理**：Windows 端通过系统“应用和功能”或运行 `uninstall.ps1` 可卸载并主动删除 CNG 身份密钥（`MCAST-identity`）及 `%LOCALAPPDATA%\MCAST\` 数据；Android 端卸载应用后 Android Keystore 密钥自动清除。
+
+## 许可证
+
+本项目基于 [MIT License](LICENSE) 开源。
