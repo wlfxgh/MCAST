@@ -1,6 +1,12 @@
 ﻿# Per-user MCAST Windows installer (preserves CNG identity key on upgrade).
 param(
-    [string]$SourceDir = (Join-Path (Split-Path -Parent $PSScriptRoot) 'artifacts\windows')
+    [string]$SourceDir = $(
+        if (Test-Path (Join-Path $PSScriptRoot 'mcast_pc.exe')) {
+            $PSScriptRoot
+        } else {
+            Join-Path (Split-Path -Parent $PSScriptRoot) 'artifacts\windows'
+        }
+    )
 )
 $ErrorActionPreference = 'Stop'
 
@@ -15,7 +21,9 @@ $uninstallScript = Join-Path $installDir 'uninstall.ps1'
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 Get-Process mcast_pc -ErrorAction SilentlyContinue | Stop-Process -Force
 
-Copy-Item -Recurse -Force (Join-Path $SourceDir '*') $installDir
+Get-ChildItem -Path $SourceDir -Force | Where-Object { $_.Name -ne 'install.ps1' } | ForEach-Object {
+    Copy-Item -Recurse -Force $_.FullName $installDir
+}
 Copy-Item -Force (Join-Path $PSScriptRoot 'uninstall.ps1') $uninstallScript
 
 # Start Menu shortcut
