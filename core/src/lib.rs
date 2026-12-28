@@ -1,5 +1,6 @@
 ﻿//! Cross-platform MCAST core crate: protocol, pairing, discovery, FEC, video, audio and encrypted session.
 
+pub mod discovery;
 pub mod pairing;
 pub mod protocol;
 
