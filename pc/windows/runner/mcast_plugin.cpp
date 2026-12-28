@@ -1,0 +1,302 @@
+#include "mcast_plugin.h"
+
+#include <dwmapi.h>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
+#include <flutter_plugin_registrar.h>
+#include <flutter_texture_registrar.h>
+
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <variant>
+#include <vector>
+
+namespace {
+
+using FrameCallbackFn = void (*)(uintptr_t shared_handle,
+                                 uint32_t width,
+                                 uint32_t height,
+                                 uintptr_t user_data);
+using SetFrameCallbackFn = void (*)(void* controller_ptr,
+                                    FrameCallbackFn cb,
+                                    uintptr_t user_data);
+
+struct McastPluginState {
+  HWND hwnd = nullptr;
+  FlutterDesktopTextureRegistrarRef registrar = nullptr;
+  int64_t texture_id = -1;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel;
+
+  std::mutex mu;
+  FlutterDesktopGpuSurfaceDescriptor descriptor{};
+  bool has_frame = false;
+  void* controller_ptr = nullptr;
+  SetFrameCallbackFn set_frame_cb = nullptr;
+
+  ~McastPluginState() {
+    if (set_frame_cb && controller_ptr) {
+      set_frame_cb(controller_ptr, nullptr, 0);
+    }
+    if (registrar && texture_id >= 0) {
+      FlutterDesktopTextureRegistrarUnregisterExternalTexture(
+          registrar, texture_id, nullptr, nullptr);
+      texture_id = -1;
+    }
+  }
+};
+
+std::unique_ptr<McastPluginState> g_state;
+
+const FlutterDesktopGpuSurfaceDescriptor* AcquireGpuSurface(size_t /*width*/,
+                                                            size_t /*height*/,
+                                                            void* user_data) {
+  auto* st = reinterpret_cast<McastPluginState*>(user_data);
+  if (!st) return nullptr;
+  std::lock_guard<std::mutex> lock(st->mu);
+  if (!st->has_frame) return nullptr;
+  return &st->descriptor;
+}
+
+void OnNativeFrame(uintptr_t shared_handle,
+                   uint32_t width,
+                   uint32_t height,
+                   uintptr_t user_data) {
+  auto* st = reinterpret_cast<McastPluginState*>(user_data);
+  if (!st || !st->registrar || st->texture_id < 0) {
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(st->mu);
+    if (shared_handle == 0 || width == 0 || height == 0) {
+      st->has_frame = false;
+      st->descriptor.handle = nullptr;
+      st->descriptor.width = 0;
+      st->descriptor.height = 0;
+      st->descriptor.visible_width = 0;
+      st->descriptor.visible_height = 0;
+    } else {
+      st->descriptor.struct_size = sizeof(FlutterDesktopGpuSurfaceDescriptor);
+      st->descriptor.handle = reinterpret_cast<void*>(shared_handle);
+      st->descriptor.width = width;
+      st->descriptor.height = height;
+      st->descriptor.visible_width = width;
+      st->descriptor.visible_height = height;
+      st->descriptor.format = kFlutterDesktopPixelFormatBGRA8888;
+      st->descriptor.release_callback = nullptr;
+      st->descriptor.release_context = nullptr;
+      st->has_frame = true;
+    }
+  }
+  FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
+      st->registrar, st->texture_id);
+}
+
+int GetInt(const flutter::EncodableMap& map, const char* key, int fallback = 0) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return fallback;
+  if (auto* v = std::get_if<int32_t>(&it->second)) return *v;
+  if (auto* v64 = std::get_if<int64_t>(&it->second)) return static_cast<int>(*v64);
+  if (auto* vd = std::get_if<double>(&it->second)) return static_cast<int>(*vd);
+  return fallback;
+}
+
+double GetDouble(const flutter::EncodableMap& map,
+                 const char* key,
+                 double fallback = 0.0) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return fallback;
+  if (auto* vd = std::get_if<double>(&it->second)) return *vd;
+  if (auto* v = std::get_if<int32_t>(&it->second)) return static_cast<double>(*v);
+  if (auto* v64 = std::get_if<int64_t>(&it->second)) return static_cast<double>(*v64);
+  return fallback;
+}
+
+bool GetBool(const flutter::EncodableMap& map, const char* key, bool fallback = false) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return fallback;
+  if (auto* v = std::get_if<bool>(&it->second)) return *v;
+  return fallback;
+}
+
+int64_t GetInt64(const flutter::EncodableMap& map, const char* key, int64_t fallback = 0) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return fallback;
+  if (auto* v64 = std::get_if<int64_t>(&it->second)) return *v64;
+  if (auto* v32 = std::get_if<int32_t>(&it->second)) return static_cast<int64_t>(*v32);
+  return fallback;
+}
+
+void ApplyRegions(HWND hwnd, const flutter::EncodableMap& args) {
+  auto it = args.find(flutter::EncodableValue("rects"));
+  if (it == args.end()) return;
+  auto* list = std::get_if<flutter::EncodableList>(&it->second);
+  if (!list || list->empty()) {
+    SetWindowRgn(hwnd, nullptr, TRUE);
+    return;
+  }
+
+  UINT dpi = GetDpiForWindow(hwnd);
+  double scale = dpi / 96.0;
+  double radius = GetDouble(args, "radius", 0.0) * scale;
+  int diam = static_cast<int>(radius * 2.0 + 0.5);
+
+  HRGN combined = nullptr;
+  for (const auto& item : *list) {
+    auto* r = std::get_if<flutter::EncodableMap>(&item);
+    if (!r) continue;
+    int x = static_cast<int>(GetDouble(*r, "x") * scale + 0.5);
+    int y = static_cast<int>(GetDouble(*r, "y") * scale + 0.5);
+    int w = static_cast<int>(GetDouble(*r, "w") * scale + 0.5);
+    int h = static_cast<int>(GetDouble(*r, "h") * scale + 0.5);
+    if (w <= 0 || h <= 0) continue;
+    HRGN part = (radius <= 0.5)
+                    ? CreateRectRgn(x, y, x + w, y + h)
+                    : CreateRoundRectRgn(x, y, x + w, y + h, diam, diam);
+    if (!combined) {
+      combined = part;
+    } else {
+      CombineRgn(combined, combined, part, RGN_OR);
+      DeleteObject(part);
+    }
+  }
+  SetWindowRgn(hwnd, combined, TRUE);
+}
+
+}  // namespace
+
+void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
+  g_state = std::make_unique<McastPluginState>();
+  g_state->hwnd = hwnd;
+  FlutterDesktopPluginRegistrarRef plugin_ref =
+      engine->GetRegistrarForPlugin("McastPlugin");
+  g_state->registrar = FlutterDesktopRegistrarGetTextureRegistrar(plugin_ref);
+
+  McastPluginState* raw = g_state.get();
+  FlutterDesktopTextureInfo info{};
+  info.type = kFlutterDesktopGpuSurfaceTexture;
+  info.gpu_surface_config.struct_size = sizeof(FlutterDesktopGpuSurfaceTextureConfig);
+  info.gpu_surface_config.type = kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle;
+  info.gpu_surface_config.callback = &AcquireGpuSurface;
+  info.gpu_surface_config.user_data = raw;
+  g_state->texture_id =
+      FlutterDesktopTextureRegistrarRegisterExternalTexture(g_state->registrar, &info);
+
+  g_state->channel =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          engine->messenger(), "mcast/pc_window",
+          &flutter::StandardMethodCodec::GetInstance());
+
+  g_state->channel->SetMethodCallHandler(
+      [raw](const flutter::MethodCall<flutter::EncodableValue>& call,
+            std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        const auto& method = call.method_name();
+        const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+
+        if (method == "attachFrameCallback" && args) {
+          uintptr_t ctrl_addr = static_cast<uintptr_t>(GetInt64(*args, "controllerPtr"));
+          HMODULE dll = GetModuleHandleW(L"mcast_pc_native.dll");
+          if (!dll) {
+            dll = LoadLibraryW(L"mcast_pc_native.dll");
+          }
+          if (dll && ctrl_addr != 0) {
+            auto fn = reinterpret_cast<SetFrameCallbackFn>(
+                GetProcAddress(dll, "mcast_pc_set_frame_callback"));
+            if (fn) {
+              raw->controller_ptr = reinterpret_cast<void*>(ctrl_addr);
+              raw->set_frame_cb = fn;
+              fn(raw->controller_ptr, &OnNativeFrame, reinterpret_cast<uintptr_t>(raw));
+            }
+          }
+          result->Success(flutter::EncodableValue(raw->texture_id));
+          return;
+        }
+
+        if (method == "setRegions" && args) {
+          ApplyRegions(raw->hwnd, *args);
+          result->Success();
+          return;
+        }
+
+        if (method == "startDrag") {
+          ReleaseCapture();
+          SendMessage(raw->hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          result->Success();
+          return;
+        }
+
+        if (method == "setBounds" && args) {
+          UINT dpi = GetDpiForWindow(raw->hwnd);
+          double scale = dpi / 96.0;
+          int w = static_cast<int>(GetInt(*args, "w", 520) * scale + 0.5);
+          int h = static_cast<int>(GetInt(*args, "h", 860) * scale + 0.5);
+          bool center = GetBool(*args, "center", false);
+          UINT flags = SWP_NOZORDER | SWP_NOACTIVATE;
+          int x = 0;
+          int y = 0;
+          if (center) {
+            HMONITOR mon = MonitorFromWindow(raw->hwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO mi{};
+            mi.cbSize = sizeof(mi);
+            GetMonitorInfo(mon, &mi);
+            x = mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - w) / 2;
+            y = mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - h) / 2;
+          } else {
+            flags |= SWP_NOMOVE;
+          }
+          SetWindowPos(raw->hwnd, nullptr, x, y, w, h, flags);
+          result->Success();
+          return;
+        }
+
+        if (method == "getWorkAreaHeight") {
+          HMONITOR mon = MonitorFromWindow(raw->hwnd, MONITOR_DEFAULTTONEAREST);
+          MONITORINFO mi{};
+          mi.cbSize = sizeof(mi);
+          GetMonitorInfo(mon, &mi);
+          UINT dpi = GetDpiForWindow(raw->hwnd);
+          double scale = dpi / 96.0;
+          double logical_h = (mi.rcWork.bottom - mi.rcWork.top) / scale;
+          result->Success(flutter::EncodableValue(logical_h));
+          return;
+        }
+
+        if (method == "getWorkAreaSize") {
+          HMONITOR mon = MonitorFromWindow(raw->hwnd, MONITOR_DEFAULTTONEAREST);
+          MONITORINFO mi{};
+          mi.cbSize = sizeof(mi);
+          GetMonitorInfo(mon, &mi);
+          UINT dpi = GetDpiForWindow(raw->hwnd);
+          double scale = dpi / 96.0;
+          flutter::EncodableMap map;
+          map[flutter::EncodableValue("w")] =
+              flutter::EncodableValue((mi.rcWork.right - mi.rcWork.left) / scale);
+          map[flutter::EncodableValue("h")] =
+              flutter::EncodableValue((mi.rcWork.bottom - mi.rcWork.top) / scale);
+          result->Success(flutter::EncodableValue(map));
+          return;
+        }
+
+        if (method == "setAlwaysOnTop" && args) {
+          bool on = GetBool(*args, "on", false);
+          SetWindowPos(raw->hwnd, on ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                       SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+          result->Success();
+          return;
+        }
+
+        if (method == "minimize") {
+          ShowWindow(raw->hwnd, SW_MINIMIZE);
+          result->Success();
+          return;
+        }
+
+        if (method == "close") {
+          PostMessage(raw->hwnd, WM_CLOSE, 0, 0);
+          result->Success();
+          return;
+        }
+
+        result->NotImplemented();
+      });
+}
