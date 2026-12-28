@@ -1,0 +1,87 @@
+//! Persistent PC preferences stored in `%LOCALAPPDATA%\MCAST\settings.ini`.
+
+use std::path::PathBuf;
+
+use mcast_core::opt;
+
+use crate::identity::data_dir;
+
+pub const ITEMS: [(u32, &str, &str); 7] = [
+    (opt::CONTROL, "control", "鼠标键盘操控手机"),
+    (opt::CLIPBOARD, "clipboard", "剪贴板同步"),
+    (opt::AUDIO, "audio", "声音传输"),
+    (opt::ADAPTIVE, "adaptive", "自适应码率"),
+    (opt::FEC, "fec", "前向纠错"),
+    (opt::CHANNEL, "channel", "延迟较高时提示切换信道"),
+    (opt::BLUETOOTH, "bluetooth", "蓝牙发现（下次连接生效）"),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settings {
+    pub options: u32,
+    pub always_on_top: bool,
+    pub swap_nav_keys: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { options: opt::DEFAULT, always_on_top: false, swap_nav_keys: false }
+    }
+}
+
+fn path() -> PathBuf {
+    data_dir().join("settings.ini")
+}
+
+pub fn parse(text: &str) -> Settings {
+    let mut s = Settings::default();
+    for line in text.lines() {
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let key = k.trim();
+        let on = v.trim() == "1";
+        if key == "always_on_top" {
+            s.always_on_top = on;
+        } else if key == "swap_nav_keys" {
+            s.swap_nav_keys = on;
+        } else if let Some((bit, _, _)) = ITEMS.iter().find(|i| i.1 == key) {
+            if on {
+                s.options |= *bit;
+            } else {
+                s.options &= !*bit;
+            }
+        }
+    }
+    s
+}
+
+pub fn format(s: &Settings) -> String {
+    let mut out: String = ITEMS.iter().map(|(bit, k, _)| format!("{k}={}\n", (s.options & bit != 0) as u8)).collect();
+    out.push_str(&format!("always_on_top={}\n", s.always_on_top as u8));
+    out.push_str(&format!("swap_nav_keys={}\n", s.swap_nav_keys as u8));
+    out
+}
+
+pub fn load() -> Settings {
+    parse(&std::fs::read_to_string(path()).unwrap_or_default())
+}
+
+pub fn save(s: &Settings) {
+    let _ = std::fs::write(path(), format(s));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_roundtrip() {
+        let s = Settings {
+            options: opt::DEFAULT & !opt::AUDIO & !opt::BLUETOOTH,
+            always_on_top: true,
+            swap_nav_keys: true,
+        };
+        let text = format(&s);
+        assert_eq!(parse(&text), s);
+        assert_eq!(parse(""), Settings::default());
+    }
+}
