@@ -18,12 +18,13 @@ internal object Core {
     const val EV_CLIPBOARD = 9
     const val EV_OPTIONS = 10
     const val EV_BITRATE = 11
+    const val EV_FILE = 12
 
     const val OPT_CLIPBOARD = 1
     const val OPT_CONTROL = 2
     const val OPT_AUDIO = 64
 
-    @JvmStatic external fun start(local: String, peer: String, identity: ByteArray, trusted: ByteArray): Boolean
+    @JvmStatic external fun start(local: String, peer: String, identity: ByteArray, trusted: ByteArray, recvDir: String): Boolean
     @JvmStatic external fun stop()
     @JvmStatic external fun video(data: ByteArray, key: Boolean, w: Int, h: Int)
     @JvmStatic external fun audio(pcm: ByteArray)
@@ -32,6 +33,8 @@ internal object Core {
     @JvmStatic external fun baseBitrate(bps: Int)
     @JvmStatic external fun signature(sig: ByteArray)
     @JvmStatic external fun pairCode(code: String)
+    @JvmStatic external fun sendFile(path: String, name: String)
+    @JvmStatic external fun cancelFile(id: Int)
     @JvmStatic external fun blePayload(pairId: ByteArray): ByteArray
     @JvmStatic external fun poll(ms: Int): ByteArray?
 

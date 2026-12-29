@@ -39,6 +39,7 @@ class _MobileState {
     this.controlEnabled = false,
     this.audioGranted = false,
     this.pairIdShort = '',
+    this.fileStatus = '',
   });
 
   final int state;
@@ -47,6 +48,7 @@ class _MobileState {
   final bool controlEnabled;
   final bool audioGranted;
   final String pairIdShort;
+  final String fileStatus;
 
   bool get isIdle => state == 0;
   bool get isLinking => state == 1;
@@ -62,6 +64,7 @@ class _MobileState {
       controlEnabled: (map['controlEnabled'] as bool?) ?? false,
       audioGranted: (map['audioGranted'] as bool?) ?? false,
       pairIdShort: (map['pairIdShort'] as String?) ?? '',
+      fileStatus: (map['fileStatus'] as String?) ?? '',
     );
   }
 }
@@ -454,6 +457,60 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         ],
                       ),
                     const SizedBox(height: 10),
+                    if (_state.isReady || _state.isCasting) ...[
+                      TactilePress(
+                        scale: 0.97,
+                        onTap: () => _method.invokeMethod('pickAndSendFile'),
+                        child: Container(
+                          height: 60,
+                          decoration: BoxDecoration(
+                            color: McastColors.surface,
+                            borderRadius: BorderRadius.circular(McastRadius.sm),
+                            border: Border.all(color: McastColors.borderStrong, width: 1),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Row(
+                            children: [
+                              Container(width: 4, color: McastColors.deepOcean),
+                              const SizedBox(width: 12),
+                              const IconParkIcon('file-transfer', size: 20, color: McastColors.ink),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      '发送文件到电脑',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: McastColors.ink,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _state.fileStatus.isNotEmpty
+                                          ? _state.fileStatus
+                                          : '接收文件自动保存至 Download/MCAST',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: McastColors.textSecondary,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     Container(
                       height: 60,
                       decoration: BoxDecoration(

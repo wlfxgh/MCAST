@@ -126,6 +126,71 @@ class McastNotice {
   }
 }
 
+class McastFileTransfer {
+  const McastFileTransfer({
+    required this.id,
+    required this.name,
+    this.size = 0,
+    this.done = 0,
+    this.incoming = false,
+    this.status = 'queued',
+    this.path = '',
+    this.error = '',
+  });
+
+  final int id;
+  final String name;
+  final int size;
+  final int done;
+  final bool incoming;
+  final String status;
+  final String path;
+  final String error;
+
+  bool get isActive => status == 'queued' || status == 'transferring';
+  bool get isDone => status == 'done';
+  double get progress => size <= 0 ? (isDone ? 1.0 : 0.0) : (done / size).clamp(0.0, 1.0);
+
+  String get statusLabel {
+    switch (status) {
+      case 'queued':
+        return '等待中';
+      case 'transferring':
+        return '${(progress * 100).round()}%';
+      case 'done':
+        return incoming ? '已接收' : '已发送';
+      case 'canceled':
+        return '已取消';
+      default:
+        return '失败';
+    }
+  }
+
+  static String formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
+
+  String get sizeText => isActive && size > 0
+      ? '${formatBytes(done)} / ${formatBytes(size)}'
+      : formatBytes(size);
+
+  factory McastFileTransfer.fromJson(Map<String, dynamic> json) {
+    return McastFileTransfer(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      name: (json['name'] as String?) ?? '',
+      size: (json['size'] as num?)?.toInt() ?? 0,
+      done: (json['done'] as num?)?.toInt() ?? 0,
+      incoming: (json['incoming'] as bool?) ?? false,
+      status: (json['status'] as String?) ?? 'queued',
+      path: (json['path'] as String?) ?? '',
+      error: (json['error'] as String?) ?? '',
+    );
+  }
+}
+
 class McastSnapshot {
   const McastSnapshot({
     this.phase = 'idle',
@@ -158,6 +223,8 @@ class McastSnapshot {
     this.audioRecovered = 0,
     this.pairIdShort = '',
     this.pairedPeers = const [],
+    this.downloadDir = '',
+    this.transfers = const [],
   });
 
   final String phase;
@@ -190,6 +257,10 @@ class McastSnapshot {
   final int audioRecovered;
   final String pairIdShort;
   final List<String> pairedPeers;
+  final String downloadDir;
+  final List<McastFileTransfer> transfers;
+
+  bool get hasActiveTransfer => transfers.any((t) => t.isActive);
 
   bool get isPairing => phase == 'pairing' && pairingCode.isNotEmpty;
   bool get isConnected => phase == 'connected' || phase == 'streaming';
@@ -235,6 +306,7 @@ class McastSnapshot {
   factory McastSnapshot.fromJson(Map<String, dynamic> json) {
     final noticeRaw = json['notice'];
     final peersRaw = json['pairedPeers'];
+    final transfersRaw = json['transfers'];
     return McastSnapshot(
       phase: (json['phase'] as String?) ?? 'idle',
       status: (json['status'] as String?) ?? '',
@@ -267,6 +339,13 @@ class McastSnapshot {
       pairIdShort: (json['pairIdShort'] as String?) ?? '',
       pairedPeers: peersRaw is List
           ? peersRaw.map((e) => e.toString()).toList(growable: false)
+          : const [],
+      downloadDir: (json['downloadDir'] as String?) ?? '',
+      transfers: transfersRaw is List
+          ? transfersRaw
+              .whereType<Map<String, dynamic>>()
+              .map(McastFileTransfer.fromJson)
+              .toList(growable: false)
           : const [],
     );
   }

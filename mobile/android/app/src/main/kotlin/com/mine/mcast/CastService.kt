@@ -8,6 +8,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -20,12 +21,16 @@ import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pInfo
 import android.net.wifi.p2p.WifiP2pManager
+import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
+import org.json.JSONObject
+import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.nio.ByteBuffer
@@ -48,6 +53,7 @@ class CastService : Service() {
         @Volatile var state = IDLE
         @Volatile var status = "未连接"
         @Volatile var stats = ""
+        @Volatile var fileStatus = ""
         @Volatile var listener: (() -> Unit)? = null
         private val main = Handler(Looper.getMainLooper())
 
@@ -164,9 +170,10 @@ class CastService : Service() {
             var peer = initial[1]
             Clip.open(this)
             set(LINKING, "正在建立加密连接")
+            val recvDir = File(cacheDir, "mcast_recv").apply { mkdirs() }.absolutePath
             while (!stopping) {
                 switchTo = 0
-                if (!Core.start(local, peer, id.pub, Identity.trusted(this))) {
+                if (!Core.start(local, peer, id.pub, Identity.trusted(this), recvDir)) {
                     throw IllegalStateException("无法打开网络端口")
                 }
                 reason = runSession(id)
@@ -265,10 +272,92 @@ class CastService : Service() {
                     if ((options and Core.OPT_CONTROL) == 0) ControlService.instance?.release()
                 }
                 Core.EV_BITRATE -> capture?.setRate(ByteBuffer.wrap(b).short.toInt() and 0xffff)
+                Core.EV_FILE -> handleFileEvent(String(b, StandardCharsets.UTF_8))
                 Core.EV_CLOSED -> return String(b, StandardCharsets.UTF_8)
             }
         }
         return "已断开"
+    }
+
+    private fun handleFileEvent(raw: String) {
+        try {
+            val j = JSONObject(raw)
+            val name = j.optString("name", "文件")
+            val size = j.optLong("size", 0L)
+            val done = j.optLong("done", 0L)
+            val incoming = j.optBoolean("incoming", false)
+            val st = j.optString("status", "")
+            val path = j.optString("path", "")
+            val error = j.optString("error", "")
+            when (st) {
+                "queued" -> fileStatus = if (incoming) "等待接收 $name" else "等待发送 $name"
+                "transferring" -> {
+                    val pct = if (size > 0) (done * 100 / size).coerceIn(0, 100) else 100
+                    fileStatus = "${if (incoming) "正在接收" else "正在发送"} $name ($pct%)"
+                }
+                "done" -> {
+                    if (incoming && path.isNotEmpty()) {
+                        val saved = saveToDownloads(File(path), name)
+                        fileStatus = if (saved) "已接收 $name → Download/MCAST" else "保存失败: $name"
+                    } else {
+                        deleteIfInSendCache(path)
+                        fileStatus = "已发送 $name"
+                    }
+                }
+                "canceled" -> {
+                    if (!incoming) deleteIfInSendCache(path)
+                    fileStatus = "已取消 $name"
+                }
+                "failed" -> {
+                    if (!incoming) deleteIfInSendCache(path)
+                    fileStatus = if (error.isNotEmpty()) "传输失败: $error" else "传输失败: $name"
+                }
+            }
+            notifyUi()
+        } catch (t: Throwable) {
+            Log.w("mcast", "file event", t)
+        }
+    }
+
+    private fun deleteIfInSendCache(path: String) {
+        if (path.isEmpty()) return
+        try {
+            val f = File(path)
+            val sendDir = File(cacheDir, "mcast_send").canonicalPath
+            if (f.canonicalPath.startsWith(sendDir)) {
+                f.delete()
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun saveToDownloads(src: File, displayName: String): Boolean {
+        if (!src.exists()) return false
+        return try {
+            val cv = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/MCAST")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
+                ?: return false
+            try {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    src.inputStream().use { input -> input.copyTo(out) }
+                } ?: throw IllegalStateException("output stream null")
+                cv.clear()
+                cv.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                contentResolver.update(uri, cv, null, null)
+                true
+            } catch (t: Throwable) {
+                contentResolver.delete(uri, null, null)
+                throw t
+            }
+        } catch (t: Throwable) {
+            Log.e("mcast", "save download", t)
+            false
+        } finally {
+            try { src.delete() } catch (_: Throwable) {}
+        }
     }
 
     private fun shutdown(why: String) {
@@ -280,7 +369,10 @@ class CastService : Service() {
     private fun finish(why: String) {
         audioCapture?.close(); audioCapture = null
         capture?.close(); capture = null
+        try { File(cacheDir, "mcast_send").deleteRecursively() } catch (_: Throwable) {}
+        try { File(cacheDir, "mcast_recv").deleteRecursively() } catch (_: Throwable) {}
         stats = ""
+        fileStatus = ""
         set(IDLE, why)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
 import 'native/pc_bridge.dart';
+import 'ui/file_popover.dart';
 import 'ui/floating_toolbar.dart';
 import 'ui/info_popover.dart';
 import 'ui/phone_frame.dart';
@@ -16,7 +17,7 @@ void main() {
   runApp(const McastPcApp());
 }
 
-enum _SidePanel { none, info, settings }
+enum _SidePanel { none, info, settings, files }
 
 class McastPcApp extends StatelessWidget {
   const McastPcApp({super.key});
@@ -62,7 +63,41 @@ class _PcShellPageState extends State<PcShellPage> {
   @override
   void initState() {
     super.initState();
+    _winChannel.setMethodCallHandler(_onWinCall);
     _initNative();
+  }
+
+  Future<dynamic> _onWinCall(MethodCall call) async {
+    if (call.method == 'onFilesDropped' && call.arguments is List) {
+      if (!(_snap.isConnected || _snap.streaming)) return null;
+      final list = (call.arguments as List).whereType<String>().toList();
+      for (final p in list) {
+        _bridge?.sendFile(p);
+      }
+      if (list.isNotEmpty && mounted && _panel != _SidePanel.files) {
+        setState(() => _panel = _SidePanel.files);
+        await _syncWindowGeometry();
+      }
+    }
+    return null;
+  }
+
+  Future<void> _pickAndSendFiles() async {
+    if (!(_snap.isConnected || _snap.streaming)) return;
+    try {
+      final paths = await _winChannel.invokeListMethod<String>('pickFiles');
+      if (paths == null || paths.isEmpty) return;
+      for (final p in paths) {
+        _bridge?.sendFile(p);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _openDownloadDir() async {
+    if (_snap.downloadDir.isEmpty) return;
+    try {
+      await _winChannel.invokeMethod('openFolder', {'path': _snap.downloadDir});
+    } catch (_) {}
   }
 
   Future<void> _initNative() async {
@@ -156,6 +191,8 @@ class _PcShellPageState extends State<PcShellPage> {
         return InfoPopover.width;
       case _SidePanel.settings:
         return SettingsPopover.width;
+      case _SidePanel.files:
+        return FilePopover.width;
       case _SidePanel.none:
         return 0.0;
     }
@@ -167,6 +204,8 @@ class _PcShellPageState extends State<PcShellPage> {
         return InfoPopover.height;
       case _SidePanel.settings:
         return SettingsPopover.height;
+      case _SidePanel.files:
+        return FilePopover.height;
       case _SidePanel.none:
         return 0.0;
     }
@@ -211,6 +250,7 @@ class _PcShellPageState extends State<PcShellPage> {
 
   @override
   void dispose() {
+    _winChannel.setMethodCallHandler(null);
     _sub?.cancel();
     _bridge?.dispose();
     super.dispose();
@@ -240,6 +280,15 @@ class _PcShellPageState extends State<PcShellPage> {
           onPullClipboard: () => _bridge?.pullClipboard(),
           onSwitchChannel: (m) => _bridge?.switchChannel(m),
           onUnpairPeer: (pid) => _bridge?.unpairPeer(pid),
+        );
+      case _SidePanel.files:
+        popoverChild = FilePopover(
+          key: const ValueKey('files'),
+          snapshot: _snap,
+          onClose: () => _togglePanel(_SidePanel.files),
+          onPickFiles: _pickAndSendFiles,
+          onOpenFolder: _openDownloadDir,
+          onCancelFile: (id) => _bridge?.cancelFile(id),
         );
       case _SidePanel.none:
         popoverChild = const SizedBox.shrink(key: ValueKey('none'));
@@ -277,8 +326,10 @@ class _PcShellPageState extends State<PcShellPage> {
               snapshot: _snap,
               infoOpen: _panel == _SidePanel.info,
               settingsOpen: _panel == _SidePanel.settings,
+              filesOpen: _panel == _SidePanel.files,
               onToggleAudio: () => _bridge?.toggleOption(McastOpt.audio),
               onPullClipboard: () => _bridge?.pullClipboard(),
+              onToggleFiles: () => _togglePanel(_SidePanel.files),
               onTogglePin: () => _bridge?.setAlwaysOnTop(!_snap.alwaysOnTop),
               onToggleInfo: () => _togglePanel(_SidePanel.info),
               onToggleSettings: () => _togglePanel(_SidePanel.settings),

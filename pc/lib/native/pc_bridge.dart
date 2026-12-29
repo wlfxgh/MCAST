@@ -32,6 +32,8 @@ typedef _VoidOpC = Void Function(Pointer<Void>);
 typedef _VoidOpD = void Function(Pointer<Void>);
 typedef _UnpairC = Void Function(Pointer<Void>, Pointer<Utf8>);
 typedef _UnpairD = void Function(Pointer<Void>, Pointer<Utf8>);
+typedef _CancelFileC = Void Function(Pointer<Void>, Uint32);
+typedef _CancelFileD = void Function(Pointer<Void>, int);
 
 /// Thin Dart FFI binding over `mcast_pc_native.dll`.
 class PcBridge {
@@ -53,7 +55,9 @@ class PcBridge {
         _pullClipboard = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_pull_clipboard'),
         _syncClipboardOut = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_sync_clipboard_out'),
         _disconnect = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_disconnect'),
-        _unpairPeer = lib.lookupFunction<_UnpairC, _UnpairD>('mcast_pc_unpair_peer') {
+        _unpairPeer = lib.lookupFunction<_UnpairC, _UnpairD>('mcast_pc_unpair_peer'),
+        _sendFile = lib.lookupFunction<_UnpairC, _UnpairD>('mcast_pc_send_file'),
+        _cancelFile = lib.lookupFunction<_CancelFileC, _CancelFileD>('mcast_pc_cancel_file') {
     _ptr = _create();
     _stateCallable = NativeCallable<Void Function(IntPtr)>.listener(_onNativeState);
     _setStateCb(_ptr, _stateCallable!.nativeFunction, 0);
@@ -90,6 +94,8 @@ class PcBridge {
   final _VoidOpD _syncClipboardOut;
   final _VoidOpD _disconnect;
   final _UnpairD _unpairPeer;
+  final _UnpairD _sendFile;
+  final _CancelFileD _cancelFile;
 
   late final Pointer<Void> _ptr;
   NativeCallable<Void Function(IntPtr)>? _stateCallable;
@@ -183,6 +189,20 @@ class PcBridge {
     } finally {
       malloc.free(p);
     }
+  }
+
+  void sendFile(String path) {
+    if (_disposed || path.isEmpty) return;
+    final p = path.toNativeUtf8();
+    try {
+      _sendFile(_ptr, p);
+    } finally {
+      malloc.free(p);
+    }
+  }
+
+  void cancelFile(int id) {
+    if (!_disposed) _cancelFile(_ptr, id);
   }
 
   void dispose() {

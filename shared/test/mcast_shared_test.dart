@@ -32,7 +32,20 @@ void main() {
       "audioLost": 0,
       "audioRecovered": 2,
       "pairIdShort": "1389185ad8d0",
-      "pairedPeers": ["1389185ad8d0"]
+      "pairedPeers": ["1389185ad8d0"],
+      "downloadDir": "C:\\\\Users\\\\demo\\\\Downloads\\\\MCAST",
+      "transfers": [
+        {
+          "id": 1,
+          "name": "photo.png",
+          "size": 2048,
+          "done": 1024,
+          "incoming": false,
+          "status": "transferring",
+          "path": "C:\\\\photo.png",
+          "error": ""
+        }
+      ]
     }
     ''';
 
@@ -54,6 +67,12 @@ void main() {
     expect(s.videoH, 3192);
     expect(s.notice?.target, 1);
     expect(s.pairedPeers, ['1389185ad8d0']);
+    expect(s.downloadDir, r'C:\Users\demo\Downloads\MCAST');
+    expect(s.hasActiveTransfer, isTrue);
+    expect(s.transfers.length, 1);
+    expect(s.transfers.first.name, 'photo.png');
+    expect(s.transfers.first.progress, 0.5);
+    expect(s.transfers.first.statusLabel, '50%');
   });
 
   test('McastCtl encodes touch, scroll, key and text identically to Rust core', () {

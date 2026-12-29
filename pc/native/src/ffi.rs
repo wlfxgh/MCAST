@@ -170,6 +170,26 @@ pub unsafe extern "C" fn mcast_pc_sync_clipboard_out(ptr: *mut PcController) {
 }
 
 /// # Safety
+/// `ptr` must be valid and `path` must be a valid NUL-terminated UTF-8 string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_send_file(ptr: *mut PcController, path: *const c_char) {
+    if let (Some(c), false) = (unsafe { ptr.as_ref() }, path.is_null()) {
+        if let Ok(s) = unsafe { CStr::from_ptr(path) }.to_str() {
+            c.send_file(s);
+        }
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_cancel_file(ptr: *mut PcController, id: u32) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.cancel_file(id);
+    }
+}
+
+/// # Safety
 /// `ptr` must be valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mcast_pc_disconnect(ptr: *mut PcController) {

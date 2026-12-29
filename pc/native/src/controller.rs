@@ -3,13 +3,14 @@
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use mcast_core::{CLIP_MAX, Command, Config, Event, Frame, PORT, PairId, Role, Session, ctl, discovery, opt};
+use mcast_core::{CLIP_MAX, Command, Config, Event, FileUpdate, Frame, PORT, PairId, Role, Session, ctl, discovery, opt};
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Com::*;
@@ -31,6 +32,13 @@ impl Drop for HiResTimer {
             let _ = timeEndPeriod(1);
         }
     }
+}
+
+fn downloads_dir() -> PathBuf {
+    if let Some(profile) = std::env::var_os("USERPROFILE") {
+        return PathBuf::from(profile).join("Downloads").join("MCAST");
+    }
+    identity::data_dir().join("Downloads")
 }
 
 struct BenchLog(Option<std::fs::File>);
@@ -123,6 +131,8 @@ pub struct PcSnapshot {
     pub audio_recovered: u64,
     pub pair_id_short: String,
     pub paired_peers: Vec<String>,
+    pub download_dir: String,
+    pub transfers: Vec<FileUpdate>,
 }
 
 impl Default for PcSnapshot {
@@ -159,6 +169,8 @@ impl Default for PcSnapshot {
             audio_recovered: 0,
             pair_id_short: String::new(),
             paired_peers: Vec::new(),
+            download_dir: downloads_dir().to_string_lossy().into_owned(),
+            transfers: Vec::new(),
         }
     }
 }
@@ -188,6 +200,23 @@ impl PcSnapshot {
             None => "null".into(),
         };
         let peers: Vec<String> = self.paired_peers.iter().map(|p| json_escape(p)).collect();
+        let transfers: Vec<String> = self
+            .transfers
+            .iter()
+            .map(|t| {
+                format!(
+                    "{{\"id\":{},\"name\":{},\"size\":{},\"done\":{},\"incoming\":{},\"status\":{},\"path\":{},\"error\":{}}}",
+                    t.id,
+                    json_escape(&t.name),
+                    t.size,
+                    t.done,
+                    t.incoming,
+                    json_escape(t.status.as_str()),
+                    json_escape(&t.path),
+                    json_escape(&t.error),
+                )
+            })
+            .collect();
         format!(
             concat!(
                 "{{",
@@ -197,7 +226,7 @@ impl PcSnapshot {
                 "\"fps\":{:.1},\"frameP95Ms\":{:.1},\"decodeMs\":{:.2},\"mbps\":{:.2},\"rttMs\":{:.1},\"lat50Ms\":{:.1},\"lat95Ms\":{:.1},",
                 "\"loss\":{:.1},\"nacks\":{},\"dropped\":{},\"fecRecovered\":{},",
                 "\"audioLost\":{},\"audioRecovered\":{},",
-                "\"pairIdShort\":{},\"pairedPeers\":[{}]",
+                "\"pairIdShort\":{},\"pairedPeers\":[{}],\"downloadDir\":{},\"transfers\":[{}]",
                 "}}"
             ),
             json_escape(self.phase),
@@ -229,7 +258,9 @@ impl PcSnapshot {
             self.audio_lost,
             self.audio_recovered,
             json_escape(&self.pair_id_short),
-            peers.join(",")
+            peers.join(","),
+            json_escape(&self.download_dir),
+            transfers.join(","),
         )
     }
 }
@@ -500,6 +531,19 @@ impl PcController {
         if let Some(text) = clip::read(None) {
             send_local_clipboard(&self.state, text);
         }
+    }
+
+    pub fn send_file(&self, path: &str) {
+        if path.trim().is_empty() {
+            return;
+        }
+        let pb = PathBuf::from(path);
+        let name = pb.file_name().map(|n| n.to_string_lossy().into_owned());
+        self.send_cmd(Command::SendFile { path: pb, name });
+    }
+
+    pub fn cancel_file(&self, id: u32) {
+        self.send_cmd(Command::CancelFile(id));
     }
 
     pub fn disconnect(&self) {
@@ -830,7 +874,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
             peer: SocketAddr::new(link.remote, PORT),
             identity: id.public.clone(),
             trusted,
-            file_recv_dir: None,
+            file_recv_dir: Some(downloads_dir()),
         };
         let session = match Session::start(cfg) {
             Ok(s) => Arc::new(s),
@@ -1031,6 +1075,15 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                         st.snap.clone()
                     };
                     bench.log("stats", &snap_copy);
+                }
+                Event::File(u) => {
+                    let mut st = state.lock().unwrap();
+                    if let Some(pos) = st.snap.transfers.iter().position(|t| t.id == u.id) {
+                        st.snap.transfers.remove(pos);
+                    }
+                    st.snap.transfers.insert(0, u);
+                    st.snap.transfers.truncate(12);
+                    st.notify();
                 }
                 Event::Closed(_) => {
                     bench.log("closed", &state.lock().unwrap().snap);

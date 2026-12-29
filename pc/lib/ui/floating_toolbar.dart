@@ -8,8 +8,10 @@ class FloatingToolbar extends StatelessWidget {
     required this.snapshot,
     required this.infoOpen,
     required this.settingsOpen,
+    required this.filesOpen,
     required this.onToggleAudio,
     required this.onPullClipboard,
+    required this.onToggleFiles,
     required this.onTogglePin,
     required this.onToggleInfo,
     required this.onToggleSettings,
@@ -17,13 +19,15 @@ class FloatingToolbar extends StatelessWidget {
   });
 
   static const double width = 52.0;
-  static const double height = 312.0;
+  static const double height = 360.0;
 
   final McastSnapshot snapshot;
   final bool infoOpen;
   final bool settingsOpen;
+  final bool filesOpen;
   final VoidCallback onToggleAudio;
   final VoidCallback onPullClipboard;
+  final VoidCallback onToggleFiles;
   final VoidCallback onTogglePin;
   final VoidCallback onToggleInfo;
   final VoidCallback onToggleSettings;
@@ -62,6 +66,14 @@ class FloatingToolbar extends StatelessWidget {
                     tooltip: '剪贴板',
                     enabled: snapshot.clipboardEnabled,
                     onTap: onPullClipboard,
+                  ),
+                  _ToolButton(
+                    icon: 'file-transfer',
+                    tooltip: '传文件',
+                    activeColor: filesOpen
+                        ? McastColors.deepOcean
+                        : (snapshot.hasActiveTransfer ? McastColors.ok : null),
+                    onTap: onToggleFiles,
                   ),
                   _ToolButton(
                     icon: 'pushpin',

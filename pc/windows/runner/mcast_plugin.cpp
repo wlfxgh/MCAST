@@ -1,14 +1,18 @@
 #include "mcast_plugin.h"
 
+#include <commdlg.h>
 #include <dwmapi.h>
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
 #include <flutter_plugin_registrar.h>
 #include <flutter_texture_registrar.h>
+#include <shellapi.h>
+#include <shlobj.h>
 
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -127,6 +131,68 @@ int64_t GetInt64(const flutter::EncodableMap& map, const char* key, int64_t fall
   return fallback;
 }
 
+std::string WideToUtf8(const std::wstring& w) {
+  if (w.empty()) return std::string();
+  int need = WideCharToMultiByte(CP_UTF8, 0, w.c_str(),
+                                 static_cast<int>(w.size()), nullptr, 0,
+                                 nullptr, nullptr);
+  if (need <= 0) return std::string();
+  std::string out(static_cast<size_t>(need), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()),
+                      out.data(), need, nullptr, nullptr);
+  return out;
+}
+
+std::wstring Utf8ToWide(const std::string& s) {
+  if (s.empty()) return std::wstring();
+  int need = MultiByteToWideChar(CP_UTF8, 0, s.c_str(),
+                                 static_cast<int>(s.size()), nullptr, 0);
+  if (need <= 0) return std::wstring();
+  std::wstring out(static_cast<size_t>(need), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()),
+                      out.data(), need);
+  return out;
+}
+
+flutter::EncodableList PickFilesDialog(HWND hwnd) {
+  std::vector<wchar_t> buf(65536, L'\0');
+  OPENFILENAMEW ofn{};
+  ofn.lStructSize = sizeof(ofn);
+  ofn.hwndOwner = hwnd;
+  ofn.lpstrFilter = L"All Files (*.*)\0*.*\0\0";
+  ofn.lpstrFile = buf.data();
+  ofn.nMaxFile = static_cast<DWORD>(buf.size());
+  ofn.Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_FILEMUSTEXIST |
+              OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+  flutter::EncodableList out;
+  if (!GetOpenFileNameW(&ofn)) {
+    return out;
+  }
+  const wchar_t* p = buf.data();
+  std::wstring first(p);
+  if (first.empty()) return out;
+  p += first.size() + 1;
+  if (*p == L'\0') {
+    out.emplace_back(WideToUtf8(first));
+    return out;
+  }
+  while (*p != L'\0') {
+    std::wstring name(p);
+    std::wstring full = first;
+    if (!full.empty() && full.back() != L'\\' && full.back() != L'/') {
+      full.push_back(L'\\');
+    }
+    full += name;
+    DWORD attrs = GetFileAttributesW(full.c_str());
+    if (attrs != INVALID_FILE_ATTRIBUTES &&
+        (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+      out.emplace_back(WideToUtf8(full));
+    }
+    p += name.size() + 1;
+  }
+  return out;
+}
+
 void ApplyRegions(HWND hwnd, const flutter::EncodableMap& args) {
   auto it = args.find(flutter::EncodableValue("rects"));
   if (it == args.end()) return;
@@ -165,9 +231,32 @@ void ApplyRegions(HWND hwnd, const flutter::EncodableMap& args) {
 
 }  // namespace
 
+void HandleMcastDropFiles(HDROP hdrop) {
+  UINT count = DragQueryFileW(hdrop, 0xFFFFFFFF, nullptr, 0);
+  flutter::EncodableList list;
+  for (UINT i = 0; i < count; ++i) {
+    UINT len = DragQueryFileW(hdrop, i, nullptr, 0);
+    if (len == 0) continue;
+    std::wstring path(len, L'\0');
+    if (DragQueryFileW(hdrop, i, path.data(), len + 1) > 0) {
+      DWORD attrs = GetFileAttributesW(path.c_str());
+      if (attrs != INVALID_FILE_ATTRIBUTES &&
+          (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+        list.emplace_back(WideToUtf8(path));
+      }
+    }
+  }
+  DragFinish(hdrop);
+  if (g_state && g_state->channel && !list.empty()) {
+    g_state->channel->InvokeMethod(
+        "onFilesDropped", std::make_unique<flutter::EncodableValue>(list));
+  }
+}
+
 void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
   g_state = std::make_unique<McastPluginState>();
   g_state->hwnd = hwnd;
+  DragAcceptFiles(hwnd, TRUE);
   FlutterDesktopPluginRegistrarRef plugin_ref =
       engine->GetRegistrarForPlugin("McastPlugin");
   g_state->registrar = FlutterDesktopRegistrarGetTextureRegistrar(plugin_ref);
@@ -293,6 +382,28 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
 
         if (method == "close") {
           PostMessage(raw->hwnd, WM_CLOSE, 0, 0);
+          result->Success();
+          return;
+        }
+
+        if (method == "pickFiles") {
+          flutter::EncodableList files = PickFilesDialog(raw->hwnd);
+          result->Success(flutter::EncodableValue(files));
+          return;
+        }
+
+        if (method == "openFolder" && args) {
+          auto it = args->find(flutter::EncodableValue("path"));
+          if (it != args->end()) {
+            if (auto* s = std::get_if<std::string>(&it->second)) {
+              std::wstring wpath = Utf8ToWide(*s);
+              if (!wpath.empty()) {
+                SHCreateDirectoryExW(raw->hwnd, wpath.c_str(), nullptr);
+                ShellExecuteW(raw->hwnd, L"open", wpath.c_str(), nullptr,
+                              nullptr, SW_SHOWNORMAL);
+              }
+            }
+          }
           result->Success();
           return;
         }

@@ -5,12 +5,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -18,6 +22,7 @@ class MainActivity : FlutterActivity() {
         private const val EVENT_CHANNEL = "mcast/mobile_events"
         private const val REQ_PERMISSIONS = 1
         private const val REQ_CAPTURE = 2
+        private const val REQ_PICK_FILE = 3
     }
 
     private var eventSink: EventChannel.EventSink? = null
@@ -73,6 +78,15 @@ class MainActivity : FlutterActivity() {
                     Identity.forgetAll(this)
                     result.success(null)
                 }
+                "pickAndSendFile" -> {
+                    val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(i, REQ_PICK_FILE)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -105,6 +119,7 @@ class MainActivity : FlutterActivity() {
             "controlEnabled" to (ControlService.instance != null),
             "audioGranted" to (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED),
             "pairIdShort" to pidHex,
+            "fileStatus" to CastService.fileStatus,
         )
     }
 
@@ -170,6 +185,40 @@ class MainActivity : FlutterActivity() {
                     .putExtra("code", resultCode)
                     .putExtra("data", data)
             )
+        } else if (requestCode == REQ_PICK_FILE && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            Thread({ stageAndSendFile(uri) }, "mcast-file-pick").start()
+        }
+    }
+
+    private fun stageAndSendFile(uri: Uri) {
+        try {
+            var name = "file"
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val n = c.getString(idx)
+                        if (!n.isNullOrBlank()) name = n
+                    }
+                }
+            }
+            val dir = File(cacheDir, "mcast_send").apply { mkdirs() }
+            val safe = name.replace(Regex("""[/\\:*?"<>|]"""), "_")
+            val tmp = File(dir, "${System.currentTimeMillis()}_$safe")
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tmp).use { out -> input.copyTo(out) }
+            } ?: run {
+                CastService.fileStatus = "无法读取所选文件"
+                CastService.notifyUi()
+                return
+            }
+            CastService.fileStatus = "准备发送 $name"
+            CastService.notifyUi()
+            Core.sendFile(tmp.absolutePath, name)
+        } catch (t: Throwable) {
+            CastService.fileStatus = "读取文件失败"
+            CastService.notifyUi()
         }
     }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mcast_pc/main.dart';
+import 'package:mcast_pc/ui/file_popover.dart';
 import 'package:mcast_pc/ui/phone_frame.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
@@ -58,5 +59,54 @@ void main() {
     // Ensure ticker and scroll controller dispose cleanly.
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  testWidgets('file popover renders active and completed transfers', (tester) async {
+    const snap = McastSnapshot(
+      phase: 'streaming',
+      streaming: true,
+      downloadDir: r'C:\Users\demo\Downloads\MCAST',
+      transfers: [
+        McastFileTransfer(
+          id: 1,
+          name: 'report.pdf',
+          size: 4096,
+          done: 2048,
+          incoming: false,
+          status: 'transferring',
+        ),
+        McastFileTransfer(
+          id: 2,
+          name: 'photo.jpg',
+          size: 8192,
+          done: 8192,
+          incoming: true,
+          status: 'done',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: FilePopover(
+              snapshot: snap,
+              onClose: () {},
+              onPickFiles: () {},
+              onOpenFolder: () {},
+              onCancelFile: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('文件传输'), findsOneWidget);
+    expect(find.text('report.pdf'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('photo.jpg'), findsOneWidget);
+    expect(find.text('已接收'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
