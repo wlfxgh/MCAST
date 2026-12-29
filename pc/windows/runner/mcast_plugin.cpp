@@ -408,6 +408,23 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
           return;
         }
 
+        if (method == "openUrl" && args) {
+          auto it = args->find(flutter::EncodableValue("url"));
+          if (it != args->end()) {
+            if (auto* s = std::get_if<std::string>(&it->second)) {
+              if (s->rfind("https://", 0) == 0 || s->rfind("http://", 0) == 0) {
+                std::wstring wurl = Utf8ToWide(*s);
+                if (!wurl.empty()) {
+                  ShellExecuteW(raw->hwnd, L"open", wurl.c_str(), nullptr,
+                                nullptr, SW_SHOWNORMAL);
+                }
+              }
+            }
+          }
+          result->Success();
+          return;
+        }
+
         result->NotImplemented();
       });
 }

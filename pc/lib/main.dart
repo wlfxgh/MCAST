@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
 import 'native/pc_bridge.dart';
+import 'ui/about_popover.dart';
 import 'ui/file_popover.dart';
 import 'ui/floating_toolbar.dart';
 import 'ui/info_popover.dart';
@@ -17,7 +18,7 @@ void main() {
   runApp(const McastPcApp());
 }
 
-enum _SidePanel { none, info, settings, files }
+enum _SidePanel { none, info, settings, files, about }
 
 class McastPcApp extends StatelessWidget {
   const McastPcApp({super.key});
@@ -97,6 +98,12 @@ class _PcShellPageState extends State<PcShellPage> {
     if (_snap.downloadDir.isEmpty) return;
     try {
       await _winChannel.invokeMethod('openFolder', {'path': _snap.downloadDir});
+    } catch (_) {}
+  }
+
+  Future<void> _openUrl(String url) async {
+    try {
+      await _winChannel.invokeMethod('openUrl', {'url': url});
     } catch (_) {}
   }
 
@@ -193,6 +200,8 @@ class _PcShellPageState extends State<PcShellPage> {
         return SettingsPopover.width;
       case _SidePanel.files:
         return FilePopover.width;
+      case _SidePanel.about:
+        return AboutPopover.width;
       case _SidePanel.none:
         return 0.0;
     }
@@ -206,6 +215,8 @@ class _PcShellPageState extends State<PcShellPage> {
         return SettingsPopover.height;
       case _SidePanel.files:
         return FilePopover.height;
+      case _SidePanel.about:
+        return AboutPopover.height;
       case _SidePanel.none:
         return 0.0;
     }
@@ -214,11 +225,11 @@ class _PcShellPageState extends State<PcShellPage> {
   Future<void> _syncWindowGeometry({bool center = false}) async {
     final toolbarX = _frameW + _toolbarGap;
     double totalW = toolbarX + FloatingToolbar.width;
-    double totalH = math.max(_frameH, FloatingToolbar.height);
+    double totalH = _frameH;
 
     final rects = <Map<String, double>>[
       {'x': 0, 'y': 0, 'w': _frameW, 'h': _frameH},
-      {'x': toolbarX, 'y': 0, 'w': FloatingToolbar.width, 'h': FloatingToolbar.height},
+      {'x': toolbarX, 'y': 0, 'w': FloatingToolbar.width, 'h': _frameH},
     ];
 
     if (_panel != _SidePanel.none) {
@@ -290,6 +301,12 @@ class _PcShellPageState extends State<PcShellPage> {
           onOpenFolder: _openDownloadDir,
           onCancelFile: (id) => _bridge?.cancelFile(id),
         );
+      case _SidePanel.about:
+        popoverChild = AboutPopover(
+          key: const ValueKey('about'),
+          onClose: () => _togglePanel(_SidePanel.about),
+          onOpenReleases: () => _openUrl(McastMeta.releasesUrl),
+        );
       case _SidePanel.none:
         popoverChild = const SizedBox.shrink(key: ValueKey('none'));
     }
@@ -324,15 +341,18 @@ class _PcShellPageState extends State<PcShellPage> {
             top: 0,
             child: FloatingToolbar(
               snapshot: _snap,
+              height: _frameH,
               infoOpen: _panel == _SidePanel.info,
               settingsOpen: _panel == _SidePanel.settings,
               filesOpen: _panel == _SidePanel.files,
+              aboutOpen: _panel == _SidePanel.about,
               onToggleAudio: () => _bridge?.toggleOption(McastOpt.audio),
               onPullClipboard: () => _bridge?.pullClipboard(),
               onToggleFiles: () => _togglePanel(_SidePanel.files),
               onTogglePin: () => _bridge?.setAlwaysOnTop(!_snap.alwaysOnTop),
               onToggleInfo: () => _togglePanel(_SidePanel.info),
               onToggleSettings: () => _togglePanel(_SidePanel.settings),
+              onToggleAbout: () => _togglePanel(_SidePanel.about),
               onDisconnect: () => _bridge?.disconnect(),
             ),
           ),

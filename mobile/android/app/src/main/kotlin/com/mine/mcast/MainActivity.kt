@@ -87,6 +87,15 @@ class MainActivity : FlutterActivity() {
                     startActivityForResult(i, REQ_PICK_FILE)
                     result.success(null)
                 }
+                "openUrl" -> {
+                    val url = call.argument<String>("url") ?: ""
+                    if (url.startsWith("https://") || url.startsWith("http://")) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        } catch (_: Throwable) {}
+                    }
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }

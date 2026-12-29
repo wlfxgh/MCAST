@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mcast_pc/main.dart';
+import 'package:mcast_pc/ui/about_popover.dart';
 import 'package:mcast_pc/ui/file_popover.dart';
+import 'package:mcast_pc/ui/floating_toolbar.dart';
 import 'package:mcast_pc/ui/phone_frame.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
@@ -108,5 +110,61 @@ void main() {
     expect(find.text('photo.jpg'), findsOneWidget);
     expect(find.text('已接收'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('about popover displays version and triggers releases callback', (tester) async {
+    var releasesTapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: AboutPopover(
+              onClose: () {},
+              onOpenReleases: () => releasesTapped = true,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('v0.1.1'), findsOneWidget);
+    expect(find.text('前往发布页'), findsOneWidget);
+    expect(find.text('wlfxgh'), findsNothing);
+    expect(find.text('MIT License'), findsNothing);
+    await tester.tap(find.text('前往发布页'));
+    await tester.pump();
+    expect(releasesTapped, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('floating toolbar adapts cleanly to tall and short window heights', (tester) async {
+    for (final h in const [760.0, 340.0]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: FloatingToolbar(
+                snapshot: const McastSnapshot(),
+                height: h,
+                infoOpen: false,
+                settingsOpen: false,
+                filesOpen: false,
+                aboutOpen: false,
+                onToggleAudio: () {},
+                onPullClipboard: () {},
+                onToggleFiles: () {},
+                onTogglePin: () {},
+                onToggleInfo: () {},
+                onToggleSettings: () {},
+                onToggleAbout: () {},
+                onDisconnect: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
   });
 }

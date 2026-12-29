@@ -167,6 +167,127 @@ class _MobileHomePageState extends State<MobileHomePage> {
     await _loadInitial();
   }
 
+  void _showAboutDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Container(
+          decoration: BoxDecoration(
+            color: McastColors.surface,
+            borderRadius: BorderRadius.zero,
+            border: Border.all(color: McastColors.borderStrong, width: 1.2),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const FacetAccentStrip(height: 4),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const McastLogo(size: 36, variant: McastLogoVariant.mobile),
+                        const SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              McastMeta.appName,
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.6,
+                                color: McastColors.ink,
+                                height: 1.05,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: McastColors.deepOcean,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                              child: const Text(
+                                'v${McastMeta.version}',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    TactilePress(
+                      scale: 0.96,
+                      onTap: () => _method.invokeMethod(
+                        'openUrl',
+                        {'url': McastMeta.releasesUrl},
+                      ),
+                      child: const ChamferPanel(
+                        key: ValueKey('mobile-open-releases'),
+                        height: 46,
+                        cut: 10,
+                        fillColor: McastColors.deepOcean,
+                        borderColor: McastColors.ink,
+                        borderWidth: 1.1,
+                        spliceColor: McastColors.signalBlue,
+                        spliceWidth: 26,
+                        child: Text(
+                          '前往发布页',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TactilePress(
+                      scale: 0.96,
+                      onTap: () => Navigator.of(ctx).pop(),
+                      child: Container(
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: McastColors.surface,
+                          borderRadius: BorderRadius.circular(McastRadius.sm),
+                          border: Border.all(color: McastColors.borderStrong, width: 1),
+                        ),
+                        child: const Text(
+                          '关闭',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: McastColors.ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   String _primaryLabel() {
     if (_state.isIdle) return '连接电脑';
     if (_state.needsCode) return '验证配对';
@@ -411,6 +532,35 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.6,
                             color: McastColors.textSecondary,
+                          ),
+                        ),
+                        const Spacer(),
+                        TactilePress(
+                          scale: 0.94,
+                          onTap: _showAboutDialog,
+                          child: Container(
+                            key: const ValueKey('mobile-about-btn'),
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: McastColors.surface,
+                              borderRadius: BorderRadius.circular(McastRadius.sm),
+                              border: Border.all(color: McastColors.borderStrong, width: 1),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconParkIcon('about', size: 13, color: McastColors.ink),
+                                SizedBox(width: 5),
+                                Text(
+                                  '关于',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: McastColors.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],

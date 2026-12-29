@@ -1,6 +1,15 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+/// Static application metadata shared across PC and Android clients.
+class McastMeta {
+  McastMeta._();
+
+  static const String appName = 'MCAST';
+  static const String version = '0.1.1';
+  static const String releasesUrl = 'https://github.com/wlfxgh/MCAST/releases';
+}
+
 /// Feature option bitmasks matching `core/src/protocol.rs::opt`.
 class McastOpt {
   McastOpt._();
