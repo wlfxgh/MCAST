@@ -26,6 +26,8 @@ pub struct Settings {
     pub resolution: u16,
     /// Transport mode (`0` = direct P2P, `1` = same LAN, `2` = self-hosted hotspot LAN).
     pub transport_mode: u8,
+    /// Minimize to system tray instead of exiting when clicking the window close button.
+    pub close_to_tray: bool,
 }
 
 impl Default for Settings {
@@ -36,6 +38,7 @@ impl Default for Settings {
             swap_nav_keys: false,
             resolution: 0,
             transport_mode: mode::DIRECT,
+            close_to_tray: false,
         }
     }
 }
@@ -72,6 +75,8 @@ pub fn parse(text: &str) -> Settings {
             s.resolution = normalize_resolution(v.trim().parse::<u16>().unwrap_or(0));
         } else if key == "transport_mode" {
             s.transport_mode = normalize_transport_mode(v.trim().parse::<u8>().unwrap_or(0));
+        } else if key == "close_to_tray" {
+            s.close_to_tray = on;
         } else if let Some((bit, _, _)) = ITEMS.iter().find(|i| i.1 == key) {
             if on {
                 s.options |= *bit;
@@ -89,6 +94,7 @@ pub fn format(s: &Settings) -> String {
     out.push_str(&format!("swap_nav_keys={}\n", s.swap_nav_keys as u8));
     out.push_str(&format!("resolution={}\n", normalize_resolution(s.resolution)));
     out.push_str(&format!("transport_mode={}\n", normalize_transport_mode(s.transport_mode)));
+    out.push_str(&format!("close_to_tray={}\n", s.close_to_tray as u8));
     out
 }
 
@@ -112,6 +118,7 @@ mod tests {
             swap_nav_keys: true,
             resolution: 720,
             transport_mode: mode::HOTSPOT,
+            close_to_tray: true,
         };
         let text = format(&s);
         assert_eq!(parse(&text), s);

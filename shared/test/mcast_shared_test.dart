@@ -15,6 +15,7 @@ void main() {
       "options": 127,
       "alwaysOnTop": true,
       "swapNavKeys": true,
+      "closeToTray": true,
       "resolution": 720,
       "linkFreq": 5180,
       "phoneStaFreq": 5785,
@@ -57,6 +58,7 @@ void main() {
     expect(s.audioEnabled, isTrue);
     expect(s.alwaysOnTop, isTrue);
     expect(s.swapNavKeys, isTrue);
+    expect(s.closeToTray, isTrue);
     expect(s.resolution, 720);
     expect(s.resolutionLabel, '720p');
     expect(s.linkFreq, 5180);

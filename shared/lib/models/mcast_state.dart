@@ -250,6 +250,7 @@ class McastSnapshot {
     this.options = McastOpt.defaultAll,
     this.alwaysOnTop = false,
     this.swapNavKeys = false,
+    this.closeToTray = false,
     this.resolution = 0,
     this.transportMode = McastTransportMode.direct,
     this.localIps = const [],
@@ -294,6 +295,7 @@ class McastSnapshot {
   final int options;
   final bool alwaysOnTop;
   final bool swapNavKeys;
+  final bool closeToTray;
   final int resolution;
   final int transportMode;
   final List<String> localIps;
@@ -432,6 +434,7 @@ class McastSnapshot {
       options: (json['options'] as num?)?.toInt() ?? McastOpt.defaultAll,
       alwaysOnTop: (json['alwaysOnTop'] as bool?) ?? false,
       swapNavKeys: (json['swapNavKeys'] as bool?) ?? false,
+      closeToTray: (json['closeToTray'] as bool?) ?? false,
       resolution: (json['resolution'] as num?)?.toInt() ?? 0,
       transportMode: (json['transportMode'] as num?)?.toInt() ?? McastTransportMode.direct,
       localIps: localIpsRaw is List

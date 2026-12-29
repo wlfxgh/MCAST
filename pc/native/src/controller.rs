@@ -111,6 +111,7 @@ pub struct PcSnapshot {
     pub options: u32,
     pub always_on_top: bool,
     pub swap_nav_keys: bool,
+    pub close_to_tray: bool,
     pub resolution: u16,
     pub transport_mode: u8,
     pub local_ips: Vec<String>,
@@ -159,6 +160,7 @@ impl Default for PcSnapshot {
             options: s.options,
             always_on_top: s.always_on_top,
             swap_nav_keys: s.swap_nav_keys,
+            close_to_tray: s.close_to_tray,
             resolution: s.resolution,
             transport_mode: s.transport_mode,
             local_ips: Vec::new(),
@@ -243,7 +245,7 @@ impl PcSnapshot {
                 "{{",
                 "\"phase\":{},\"status\":{},\"pairingCode\":{},\"gpuName\":{},",
                 "\"streaming\":{},\"videoW\":{},\"videoH\":{},",
-                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"resolution\":{},",
+                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"closeToTray\":{},\"resolution\":{},",
                 "\"transportMode\":{},\"localIps\":[{}],\"peerIp\":{},",
                 "\"hotspotActive\":{},\"hotspotBusy\":{},\"hotspotSsid\":{},\"hotspotPass\":{},\"hotspotIp\":{},\"hotspotError\":{},",
                 "\"linkFreq\":{},\"phoneStaFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
@@ -263,6 +265,7 @@ impl PcSnapshot {
             self.options,
             self.always_on_top,
             self.swap_nav_keys,
+            self.close_to_tray,
             self.resolution,
             self.transport_mode,
             local_ips.join(","),
@@ -499,6 +502,7 @@ impl PcController {
             swap_nav_keys: st.snap.swap_nav_keys,
             resolution: st.snap.resolution,
             transport_mode: st.snap.transport_mode,
+            close_to_tray: st.snap.close_to_tray,
         });
         if (prev ^ opts) & opt::AUDIO != 0 {
             let _ = self.audio_tx.send(AudioMsg::Enable(opts & opt::AUDIO != 0));
@@ -518,6 +522,7 @@ impl PcController {
             swap_nav_keys: st.snap.swap_nav_keys,
             resolution: st.snap.resolution,
             transport_mode: st.snap.transport_mode,
+            close_to_tray: st.snap.close_to_tray,
         });
         st.notify();
     }
@@ -531,6 +536,21 @@ impl PcController {
             swap_nav_keys: on,
             resolution: st.snap.resolution,
             transport_mode: st.snap.transport_mode,
+            close_to_tray: st.snap.close_to_tray,
+        });
+        st.notify();
+    }
+
+    pub fn set_close_to_tray(&self, on: bool) {
+        let mut st = self.state.lock().unwrap();
+        st.snap.close_to_tray = on;
+        settings::save(&Settings {
+            options: st.snap.options,
+            always_on_top: st.snap.always_on_top,
+            swap_nav_keys: st.snap.swap_nav_keys,
+            resolution: st.snap.resolution,
+            transport_mode: st.snap.transport_mode,
+            close_to_tray: on,
         });
         st.notify();
     }
@@ -546,6 +566,7 @@ impl PcController {
                 swap_nav_keys: st.snap.swap_nav_keys,
                 resolution: val,
                 transport_mode: st.snap.transport_mode,
+                close_to_tray: st.snap.close_to_tray,
             });
             st.notify();
         }
@@ -566,6 +587,7 @@ impl PcController {
                 swap_nav_keys: st.snap.swap_nav_keys,
                 resolution: st.snap.resolution,
                 transport_mode: val,
+                close_to_tray: st.snap.close_to_tray,
             });
             st.notify();
             diff
