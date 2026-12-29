@@ -64,9 +64,9 @@ internal class Capture(
             lastBits = if (lastBits == 0L) actual else (lastBits + actual) / 2
             val target = e.base.toLong() * rate / 1000
             val now = SystemClock.elapsedRealtime()
-            if (now - fpsAt < 2500) return
-            if (rate < 1000 && actual > target * 13 / 10 && fps > 20) {
-                if (++over >= 2) {
+            if (now - fpsAt < 5000) return
+            if (rate < 1000 && actual > target * 15 / 10 && fps > 20) {
+                if (++over >= 4) {
                     val want = fps * target / maxOf(1L, actual)
                     changeFps(if (fps > 30 && want >= 25) 30 else 20)
                 }
@@ -127,7 +127,7 @@ internal class Capture(
             val e = enc ?: return@post
             e.setRate(permille)
             val target = e.base.toLong() * permille / 1000
-            if (permille < before && fps > 20 && lastBits > target * 16 / 10 && SystemClock.elapsedRealtime() - fpsAt > 2500) {
+            if (permille < before && fps > 20 && lastBits > target * 18 / 10 && SystemClock.elapsedRealtime() - fpsAt > 5000) {
                 val want = fps * target / maxOf(1L, lastBits)
                 changeFps(if (fps > 30 && want >= 25) 30 else 20)
             }
@@ -239,7 +239,7 @@ internal class Capture(
                         var c: MediaCodec? = null
                         try {
                             c = MediaCodec.createByCodecName(info.name)
-                            val f = format(caps, size[0], size[1], extra)
+                            val f = format(caps, size[0], size[1], fps, extra)
                             val base = f.getInteger(MediaFormat.KEY_BIT_RATE)
                             f.setInteger(MediaFormat.KEY_BIT_RATE, v.bitrateRange.clamp((base.toLong() * rate / 1000).toInt()))
                             f.setInteger(MediaFormat.KEY_FRAME_RATE, fps)
@@ -274,18 +274,18 @@ internal class Capture(
                 return null
             }
 
-            private fun format(caps: MediaCodecInfo.CodecCapabilities, w: Int, h: Int, extra: Boolean): MediaFormat {
+            private fun format(caps: MediaCodecInfo.CodecCapabilities, w: Int, h: Int, fps: Int, extra: Boolean): MediaFormat {
                 val f = MediaFormat.createVideoFormat(MIME, w, h)
                 f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 val px = w.toDouble() * h / (1368.0 * 3192.0)
                 val bitrate = caps.videoCapabilities.bitrateRange.clamp(maxOf(2_000_000, (16_000_000 * px).toInt()))
                 f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-                f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
-                f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 30)
+                f.setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+                f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 5)
                 f.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
                 f.setInteger(MediaFormat.KEY_PRIORITY, 0)
-                f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
-                f.setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, FPS.toFloat())
+                f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 50_000)
+                f.setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
                 val e = caps.encoderCapabilities
                 if (e.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)) {
                     f.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
@@ -294,7 +294,7 @@ internal class Capture(
                     f.setInteger(MediaFormat.KEY_VIDEO_QP_I_MIN, 22)
                     f.setInteger(MediaFormat.KEY_VIDEO_QP_P_MIN, 22)
                     f.setInteger(MediaFormat.KEY_LATENCY, 1)
-                    f.setInteger(MediaFormat.KEY_OPERATING_RATE, 240)
+                    f.setInteger(MediaFormat.KEY_OPERATING_RATE, fps)
                     if (caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
                         f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
                     }

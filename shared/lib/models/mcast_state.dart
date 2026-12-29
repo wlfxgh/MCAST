@@ -51,6 +51,7 @@ class McastCtl {
 
   static const int phoneOwner = 1;
   static const int pcOwner = 2;
+  static const int phoneOwner5g = 3;
 
   static const int back = 1;
   static const int home = 2;
@@ -143,6 +144,8 @@ class McastSnapshot {
     this.channelTarget = 0,
     this.notice,
     this.fps = 0,
+    this.frameP95Ms = 0,
+    this.decodeMs = 0,
     this.mbps = 0,
     this.rttMs = 0,
     this.lat50Ms = 0,
@@ -173,6 +176,8 @@ class McastSnapshot {
   final int channelTarget;
   final McastNotice? notice;
   final double fps;
+  final double frameP95Ms;
+  final double decodeMs;
   final double mbps;
   final double rttMs;
   final double lat50Ms;
@@ -247,6 +252,8 @@ class McastSnapshot {
       channelTarget: (json['channelTarget'] as num?)?.toInt() ?? 0,
       notice: noticeRaw is Map<String, dynamic> ? McastNotice.fromJson(noticeRaw) : null,
       fps: (json['fps'] as num?)?.toDouble() ?? 0,
+      frameP95Ms: (json['frameP95Ms'] as num?)?.toDouble() ?? 0,
+      decodeMs: (json['decodeMs'] as num?)?.toDouble() ?? 0,
       mbps: (json['mbps'] as num?)?.toDouble() ?? 0,
       rttMs: (json['rttMs'] as num?)?.toDouble() ?? 0,
       lat50Ms: (json['lat50Ms'] as num?)?.toDouble() ?? 0,

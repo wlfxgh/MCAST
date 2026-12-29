@@ -482,8 +482,8 @@ class CastService : Service() {
         closeDirect()
         Thread.sleep(if (mode == 2) 3000 else 500)
         openDirect()
-        if (mode == 1) {
-            host()?.let { return it }
+        if (mode == 1 || mode == 3) {
+            host(mode == 3)?.let { return it }
             leaveGroup()
             set(state, "未能切换，正在恢复默认信道")
             currentPairId?.let { ble = Ble.startAbort(this, it) }
@@ -522,7 +522,7 @@ class CastService : Service() {
         return null
     }
 
-    private fun host(): Array<String>? {
+    private fun host(band5g: Boolean): Array<String>? {
         val w = wifi ?: return null
         val c = ch ?: return null
         val rnd = ByteArray(12).also { SecureRandom().nextBytes(it) }
@@ -530,7 +530,10 @@ class CastService : Service() {
         val gc = WifiP2pConfig.Builder()
             .setNetworkName("DIRECT-mc-mcast")
             .setPassphrase(pass)
-            .setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_2GHZ)
+            .setGroupOperatingBand(
+                if (band5g) WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+                else WifiP2pConfig.GROUP_OWNER_BAND_2GHZ
+            )
             .enablePersistentMode(false)
             .build()
         if (act { w.createGroup(c, gc, it) } != -1) return null

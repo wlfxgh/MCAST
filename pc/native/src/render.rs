@@ -24,7 +24,7 @@ struct Proc {
     key: (u32, u32),
     en: ID3D11VideoProcessorEnumerator,
     vp: ID3D11VideoProcessor,
-    targets: [SharedTarget; 2],
+    targets: [SharedTarget; 3],
     next: usize,
 }
 
@@ -136,11 +136,12 @@ impl Gpu {
                 self.vctx.VideoProcessorSetStreamAutoProcessingMode(&vp, 0, false);
                 let t0 = create_target(&self.dev, &self.vdev, &en, vw, vh)?;
                 let t1 = create_target(&self.dev, &self.vdev, &en, vw, vh)?;
-                self.proc = Some(Proc { key, en, vp, targets: [t0, t1], next: 0 });
+                let t2 = create_target(&self.dev, &self.vdev, &en, vw, vh)?;
+                self.proc = Some(Proc { key, en, vp, targets: [t0, t1, t2], next: 0 });
             }
             let p = self.proc.as_mut().unwrap();
             let slot = p.next;
-            p.next ^= 1;
+            p.next = (slot + 1) % 3;
             let target = &p.targets[slot];
             let _ = &target.tex;
             let mut iv = None;

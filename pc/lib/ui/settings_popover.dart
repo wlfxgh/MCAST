@@ -47,7 +47,13 @@ class SettingsPopover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canSwitch = snapshot.channelEnabled && snapshot.channelTarget != 0;
-    final switchLabel = snapshot.channelTarget == McastCtl.pcOwner ? '切回默认' : '切换信道';
+    final switchLabel = snapshot.channelTarget == McastCtl.pcOwner
+        ? '切回默认'
+        : snapshot.channelTarget == McastCtl.phoneOwner
+            ? '切 2.4G'
+            : snapshot.channelTarget == McastCtl.phoneOwner5g
+                ? '切 5G'
+                : '切换信道';
 
     return Container(
       width: width,

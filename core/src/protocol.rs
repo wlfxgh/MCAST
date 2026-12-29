@@ -41,6 +41,7 @@ pub mod ctl {
 
     pub const PHONE_OWNER: u8 = 1;
     pub const PC_OWNER: u8 = 2;
+    pub const PHONE_OWNER_5G: u8 = 3;
 
     pub const COPY: u8 = 1;
     pub const CUT: u8 = 2;

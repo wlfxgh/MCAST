@@ -73,6 +73,7 @@ pub enum Command {
 pub struct Stats {
     pub rtt_ms: f64,
     pub fps: f64,
+    pub frame_p95_ms: f64,
     pub mbps: f64,
     pub latency_ms: f64,
     pub latency95_ms: f64,
@@ -128,7 +129,7 @@ impl Session {
         let _ = sock.set_send_buffer_size(4 << 20);
         sock.bind(&cfg.local.into())?;
         let sock: UdpSocket = sock.into();
-        sock.set_read_timeout(Some(Duration::from_millis(2)))?;
+        sock.set_read_timeout(Some(Duration::from_millis(1)))?;
         let wake_to = sock.local_addr()?;
         let wake = UdpSocket::bind(SocketAddr::new(cfg.local.ip(), 0))?;
         let (ctx, crx) = mpsc::channel();
@@ -270,6 +271,8 @@ struct Inner {
     st_frames: u64,
     st_bytes: u64,
     st_lat: Vec<f64>,
+    last_frame_us: Us,
+    st_intervals: Vec<f64>,
     buf: Vec<u8>,
     plain: Vec<u8>,
 
@@ -343,7 +346,7 @@ impl Adapt {
         let held = vs.take_held() as f64 / 1000.0;
         let net = (delay_ms - held).max(0.0);
         self.jitter = if net < self.jitter { net } else { self.jitter * 0.95 + net.min(60.0) * 0.05 };
-        let limit = 40.0 + self.jitter;
+        let limit = 45.0 + self.jitter;
         let after_key = vs.pace < 100.0 && vs.after_key(now);
         let starved = sent > 1000.0 && recv_kbps < sent * 0.8;
         let queued = if after_key {
@@ -386,11 +389,11 @@ impl Adapt {
                 self.good_since = now;
             }
             let severe = queued && net > 100.0 && loss > 0.1;
-            if (self.bad >= 2 || dropped || severe) && now - self.rate_at >= 1000 * MS {
+            if (self.bad >= 3 || dropped || severe) && now - self.rate_at >= 1000 * MS {
                 let current = self.rate * self.base_kbps;
                 let seen = self.peak.max(sent.min(recv_kbps * 1.2)).max(self.base_kbps * 0.15);
                 self.capacity = seen.min(current);
-                let target = (self.capacity * 0.75).min(current * 0.85).max(current * 0.4);
+                let target = (self.capacity * 0.75).min(current * 0.85).max(current * 0.65);
                 self.rate = (target / self.base_kbps).clamp(0.1, 1.0);
                 self.rate_at = now;
                 self.bad = 0;
@@ -494,6 +497,8 @@ impl Inner {
             st_frames: 0,
             st_bytes: 0,
             st_lat: Vec::new(),
+            last_frame_us: 0,
+            st_intervals: Vec::new(),
             buf: vec![0; 2048],
             plain: vec![0; 2048],
             options: opt::DEFAULT,
@@ -893,6 +898,11 @@ impl Inner {
         for f in std::mem::take(&mut self.vr.frames) {
             self.st_frames += 1;
             self.st_bytes += f.data.len() as u64;
+            if self.last_frame_us > 0 {
+                let gap_ms = now.saturating_sub(self.last_frame_us) as f64 / 1000.0;
+                self.st_intervals.push(gap_ms);
+            }
+            self.last_frame_us = now;
             if let Some(o) = self.offset {
                 let lat = (now as i64 - (f.sent_at as i64 + o)) as f64 / 1000.0;
                 self.st_lat.push(lat.max(0.0));
@@ -1145,9 +1155,16 @@ impl Inner {
             self.last_stats = now;
             self.st_lat.sort_by(|a, b| a.total_cmp(b));
             let q = |x: f64| if self.st_lat.is_empty() { 0.0 } else { self.st_lat[((self.st_lat.len() - 1) as f64 * x) as usize] };
+            self.st_intervals.sort_by(|a, b| a.total_cmp(b));
+            let frame_p95_ms = if self.st_intervals.is_empty() {
+                0.0
+            } else {
+                self.st_intervals[((self.st_intervals.len() - 1) as f64 * 0.95) as usize]
+            };
             let s = Stats {
                 rtt_ms: self.rtt as f64 / 1000.0,
                 fps: self.st_frames as f64 / dt,
+                frame_p95_ms,
                 mbps: self.st_bytes as f64 * 8.0 / dt / 1e6,
                 latency_ms: q(0.5),
                 latency95_ms: q(0.95),
@@ -1167,6 +1184,7 @@ impl Inner {
             self.st_frames = 0;
             self.st_bytes = 0;
             self.st_lat.clear();
+            self.st_intervals.clear();
             self.emit(Event::Stats(s));
         }
         Ok(())

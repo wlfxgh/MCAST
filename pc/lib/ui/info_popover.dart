@@ -48,6 +48,8 @@ class InfoPopover extends StatelessWidget {
         : '—';
     final resText = (s.videoW > 0 && s.videoH > 0) ? '${s.videoW}×${s.videoH}' : '—';
     final fpsText = s.streaming ? '${s.fps.toStringAsFixed(1)} fps' : '—';
+    final frameP95Text = s.streaming ? '${s.frameP95Ms.toStringAsFixed(1)} ms' : '—';
+    final decodeText = s.streaming ? '${s.decodeMs.toStringAsFixed(1)} ms' : '—';
     final mbpsText = s.streaming ? '${s.mbps.toStringAsFixed(2)} Mbps' : '—';
     final rttText = (s.streaming || s.rttMs > 0) ? '${s.rttMs.toStringAsFixed(1)} ms' : '—';
     final latText = (s.streaming || s.lat50Ms > 0)
@@ -113,6 +115,8 @@ class InfoPopover extends StatelessWidget {
                   const _GroupTitle('实时传输'),
                   _InfoRow(label: '分辨率', value: resText, mono: s.videoW > 0),
                   _InfoRow(label: '帧率', value: fpsText, mono: s.streaming),
+                  _InfoRow(label: '帧间隔 P95', value: frameP95Text, mono: s.streaming),
+                  _InfoRow(label: '硬解耗时', value: decodeText, mono: s.streaming),
                   _InfoRow(label: '实时带宽', value: mbpsText, mono: s.streaming),
                   _InfoRow(label: '往返延迟', value: rttText, mono: s.streaming || s.rttMs > 0),
                   _InfoRow(label: '端到端 P50/P95', value: latText, mono: s.streaming || s.lat50Ms > 0),

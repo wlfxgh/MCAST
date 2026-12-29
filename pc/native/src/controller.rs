@@ -1,15 +1,79 @@
 //! High-level PC session controller coordinating BLE, Wi-Fi Direct, D3D11 decode, WASAPI audio and clipboard.
 
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mcast_core::{CLIP_MAX, Command, Config, Event, Frame, PORT, PairId, Role, Session, ctl, discovery, opt};
 use windows::Win32::Media::MediaFoundation::*;
+use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Com::*;
+
+struct HiResTimer;
+
+impl HiResTimer {
+    fn new() -> Self {
+        unsafe {
+            let _ = timeBeginPeriod(1);
+        }
+        HiResTimer
+    }
+}
+
+impl Drop for HiResTimer {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = timeEndPeriod(1);
+        }
+    }
+}
+
+struct BenchLog(Option<std::fs::File>);
+
+impl BenchLog {
+    fn from_env() -> Self {
+        let f = std::env::var_os("MCAST_BENCH_LOG").and_then(|p| {
+            OpenOptions::new().create(true).append(true).open(p).ok()
+        });
+        BenchLog(f)
+    }
+
+    fn log(&mut self, event: &str, snap: &PcSnapshot) {
+        let Some(f) = self.0.as_mut() else { return };
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let _ = writeln!(
+            f,
+            "{{\"tsMs\":{},\"event\":{},\"phase\":{},\"freq\":{},\"owner\":{},\"videoW\":{},\"videoH\":{},\"fps\":{:.1},\"frameP95Ms\":{:.1},\"decodeMs\":{:.2},\"mbps\":{:.2},\"rttMs\":{:.1},\"lat50Ms\":{:.1},\"lat95Ms\":{:.1},\"loss\":{:.1},\"nacks\":{},\"dropped\":{},\"fecRecovered\":{}}}",
+            ts,
+            json_escape(event),
+            json_escape(snap.phase),
+            snap.link_freq,
+            json_escape(snap.link_owner),
+            snap.video_w,
+            snap.video_h,
+            snap.fps,
+            snap.frame_p95_ms,
+            snap.decode_ms,
+            snap.mbps,
+            snap.rtt_ms,
+            snap.lat50_ms,
+            snap.lat95_ms,
+            snap.loss,
+            snap.nacks,
+            snap.dropped,
+            snap.fec_recovered,
+        );
+        let _ = f.flush();
+    }
+}
 
 use crate::audio::{self, AudioMsg};
 use crate::clip::{self, ClipMonitor};
@@ -45,6 +109,8 @@ pub struct PcSnapshot {
     pub channel_target: u8,
     pub notice: Option<Notice>,
     pub fps: f64,
+    pub frame_p95_ms: f64,
+    pub decode_ms: f64,
     pub mbps: f64,
     pub rtt_ms: f64,
     pub lat50_ms: f64,
@@ -79,6 +145,8 @@ impl Default for PcSnapshot {
             channel_target: 0,
             notice: None,
             fps: 0.0,
+            frame_p95_ms: 0.0,
+            decode_ms: 0.0,
             mbps: 0.0,
             rtt_ms: 0.0,
             lat50_ms: 0.0,
@@ -126,7 +194,7 @@ impl PcSnapshot {
                 "\"phase\":{},\"status\":{},\"pairingCode\":{},\"gpuName\":{},",
                 "\"streaming\":{},\"videoW\":{},\"videoH\":{},",
                 "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"resolution\":{},\"linkFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
-                "\"fps\":{:.1},\"mbps\":{:.2},\"rttMs\":{:.1},\"lat50Ms\":{:.1},\"lat95Ms\":{:.1},",
+                "\"fps\":{:.1},\"frameP95Ms\":{:.1},\"decodeMs\":{:.2},\"mbps\":{:.2},\"rttMs\":{:.1},\"lat50Ms\":{:.1},\"lat95Ms\":{:.1},",
                 "\"loss\":{:.1},\"nacks\":{},\"dropped\":{},\"fecRecovered\":{},",
                 "\"audioLost\":{},\"audioRecovered\":{},",
                 "\"pairIdShort\":{},\"pairedPeers\":[{}]",
@@ -148,6 +216,8 @@ impl PcSnapshot {
             self.channel_target,
             notice,
             self.fps,
+            self.frame_p95_ms,
+            self.decode_ms,
             self.mbps,
             self.rtt_ms,
             self.lat50_ms,
@@ -564,8 +634,20 @@ fn render_worker(rx: Receiver<RenderCmd>, state: State) {
                             Err(_) => continue,
                         }
                     }
+                    let t_dec = Instant::now();
                     match dec.as_mut().unwrap().decode(&mut gpu, &f.data, Some(i) == last_frame) {
-                        Ok((_, Some(handle))) => emit_frame(&state, handle, fw, fh),
+                        Ok((_, Some(handle))) => {
+                            let ms = t_dec.elapsed().as_secs_f64() * 1000.0;
+                            {
+                                let mut st = state.lock().unwrap();
+                                st.snap.decode_ms = if st.snap.decode_ms == 0.0 {
+                                    ms
+                                } else {
+                                    st.snap.decode_ms * 0.85 + ms * 0.15
+                                };
+                            }
+                            emit_frame(&state, handle, fw, fh);
+                        }
                         Ok((_, None)) => {}
                         Err(_) => {
                             dec = None;
@@ -667,7 +749,7 @@ fn connect(
 
 fn relink(mode: u8, stop: &AtomicBool, state: &State, pair_id: Option<PairId>, use_ble: bool) -> Option<link::Link> {
     std::thread::sleep(Duration::from_millis(if mode == ctl::PC_OWNER { 3000 } else { 1000 }));
-    if mode == ctl::PHONE_OWNER {
+    if mode == ctl::PHONE_OWNER || mode == ctl::PHONE_OWNER_5G {
         let cancel = Arc::new(AtomicBool::new(false));
         let abort = if use_ble && ble::available() {
             pair_id.and_then(|pid| ble::AbortWatch::start(pid, cancel.clone()).ok())
@@ -683,7 +765,7 @@ fn relink(mode: u8, stop: &AtomicBool, state: &State, pair_id: Option<PairId>, u
                 _ => {}
             }
         }
-        update_status(state, "switching", "未能切换到备用信道\n正在恢复默认信道", None);
+        update_status(state, "switching", "未能切换到异频信道\n正在恢复默认信道", None);
         drop(abort);
         drop(adv);
         std::thread::sleep(Duration::from_millis(500));
@@ -720,6 +802,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
     let epoch = Instant::now();
     let mut selector = discovery::Selector::new();
     let mut switched: Option<(u8, Option<Quality>)> = None;
+    let mut bench = BenchLog::from_env();
 
     while !stop.load(Ordering::Relaxed) {
         let trusted = identity::peers(&id.public);
@@ -757,6 +840,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
             }
         };
         state.lock().unwrap().session = Some(session.clone());
+        let _timer = HiResTimer::new();
 
         let mut check = Instant::now();
         let mut info: Option<(bool, u16)> = None;
@@ -792,13 +876,14 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                     update_status(
                         &state,
                         "switching",
-                        if m == ctl::PHONE_OWNER {
-                            "正在切换到备用信道\n请在手机弹出的连接邀请中点“接受”"
+                        if m == ctl::PHONE_OWNER || m == ctl::PHONE_OWNER_5G {
+                            "正在切换到异频信道\n请在手机弹出的连接邀请中点“接受”"
                         } else {
                             "正在切回默认信道"
                         },
                         None,
                     );
+                    bench.log("switching", &state.lock().unwrap().snap);
                     session.send(Command::Control(vec![ctl::SWITCH, m]));
                     switch_to = Some((m, Instant::now()));
                 }
@@ -813,21 +898,26 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                     st.snap.channel_target = match (owner, freq) {
                         (_, 0) => 0,
                         (true, _) => ctl::PC_OWNER,
-                        (false, f) if f > 3000 => ctl::PHONE_OWNER,
+                        (false, f) if f >= 5000 => ctl::PHONE_OWNER,
+                        (false, f) if (2400..3000).contains(&f) => ctl::PHONE_OWNER_5G,
                         _ => 0,
                     };
                     if enabled {
                         st.snap.notice = match (switched, st.snap.channel_target) {
-                            (Some((ctl::PHONE_OWNER, _)), _) if !owner => Some(Notice {
-                                text: "未能切换到备用信道，已恢复默认信道。".into(),
+                            (Some((ctl::PHONE_OWNER | ctl::PHONE_OWNER_5G, _)), _) if !owner => Some(Notice {
+                                text: "未能切换到异频信道，已恢复默认信道。".into(),
                                 target: 0,
                             }),
                             (None, ctl::PHONE_OWNER) if q.poor() => Some(Notice {
-                                text: format!("当前连接延迟较高（{}）。\n可切换到 2.4 GHz 备用信道，需在手机上确认。", q.rtt_text()),
+                                text: format!("当前连接延迟较高（{}）。\n可切换到 2.4 GHz 异频信道，需在手机上确认。", q.rtt_text()),
                                 target: ctl::PHONE_OWNER,
                             }),
-                            (Some((ctl::PHONE_OWNER, Some(before))), ctl::PC_OWNER) if q.score() > before.score() => Some(Notice {
-                                text: format!("备用信道延迟更高（{}）。\n可切回默认信道。", q.rtt_text()),
+                            (None, ctl::PHONE_OWNER_5G) if q.poor() => Some(Notice {
+                                text: format!("当前连接延迟较高（{}）。\n可切换到 5 GHz 异频信道，需在手机上确认。", q.rtt_text()),
+                                target: ctl::PHONE_OWNER_5G,
+                            }),
+                            (Some((ctl::PHONE_OWNER | ctl::PHONE_OWNER_5G, Some(before))), ctl::PC_OWNER) if q.score() > before.score() => Some(Notice {
+                                text: format!("异频信道延迟更高（{}）。\n可切回默认信道。", q.rtt_text()),
                                 target: ctl::PC_OWNER,
                             }),
                             _ => None,
@@ -881,9 +971,10 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                 Event::Video(_) if !decided || switch_to.is_some() => {}
                 Event::Video(f) => {
                     let (w, h) = (f.width as u32, f.height as u32);
-                    {
+                    let entered_stream = {
                         let mut st = state.lock().unwrap();
-                        let changed = !st.snap.streaming || st.snap.video_w != w || st.snap.video_h != h;
+                        let was = st.snap.streaming;
+                        let changed = !was || st.snap.video_w != w || st.snap.video_h != h;
                         st.snap.video_w = w;
                         st.snap.video_h = h;
                         st.snap.streaming = true;
@@ -891,6 +982,10 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                         if changed {
                             st.notify();
                         }
+                        !was
+                    };
+                    if entered_stream {
+                        bench.log("streaming", &state.lock().unwrap().snap);
                     }
                     let _ = render_tx.send(RenderCmd::Frame(f));
                 }
@@ -917,21 +1012,29 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                     }
                 }
                 Event::Stats(s) => {
-                    let mut st = state.lock().unwrap();
-                    st.snap.fps = s.fps;
-                    st.snap.mbps = s.mbps;
-                    st.snap.rtt_ms = s.rtt_ms;
-                    st.snap.lat50_ms = s.latency_ms;
-                    st.snap.lat95_ms = s.latency95_ms;
-                    st.snap.loss = s.loss;
-                    st.snap.nacks = s.nacks;
-                    st.snap.dropped = s.dropped;
-                    st.snap.fec_recovered = s.recovered;
-                    st.snap.audio_lost = s.audio_lost;
-                    st.snap.audio_recovered = s.audio_recovered;
-                    st.notify();
+                    let snap_copy = {
+                        let mut st = state.lock().unwrap();
+                        st.snap.fps = s.fps;
+                        st.snap.frame_p95_ms = s.frame_p95_ms;
+                        st.snap.mbps = s.mbps;
+                        st.snap.rtt_ms = s.rtt_ms;
+                        st.snap.lat50_ms = s.latency_ms;
+                        st.snap.lat95_ms = s.latency95_ms;
+                        st.snap.loss = s.loss;
+                        st.snap.nacks = s.nacks;
+                        st.snap.dropped = s.dropped;
+                        st.snap.fec_recovered = s.recovered;
+                        st.snap.audio_lost = s.audio_lost;
+                        st.snap.audio_recovered = s.audio_recovered;
+                        st.notify();
+                        st.snap.clone()
+                    };
+                    bench.log("stats", &snap_copy);
                 }
-                Event::Closed(_) => break,
+                Event::Closed(_) => {
+                    bench.log("closed", &state.lock().unwrap().snap);
+                    break;
+                }
                 _ => {}
             }
         }
@@ -949,6 +1052,8 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
             st.snap.notice = None;
             st.switch_req = None;
             st.snap.fps = 0.0;
+            st.snap.frame_p95_ms = 0.0;
+            st.snap.decode_ms = 0.0;
             st.snap.mbps = 0.0;
             st.snap.rtt_ms = 0.0;
             st.snap.lat50_ms = 0.0;

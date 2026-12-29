@@ -603,12 +603,14 @@ class _NoticeStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final acceptLabel = notice.target == McastCtl.phoneOwner
+    final isPhoneTarget =
+        notice.target == McastCtl.phoneOwner || notice.target == McastCtl.phoneOwner5g;
+    final acceptLabel = isPhoneTarget
         ? '切换'
         : notice.target == McastCtl.pcOwner
             ? '切回'
             : null;
-    final dismissLabel = notice.target == McastCtl.phoneOwner
+    final dismissLabel = isPhoneTarget
         ? '忽略'
         : notice.target == McastCtl.pcOwner
             ? '保持'
