@@ -517,7 +517,7 @@ class _NavKeyButtonState extends State<_NavKeyButton> {
               child: IconParkIcon(
                 widget.icon,
                 key: ValueKey(widget.icon),
-                size: 18,
+                size: 16.0,
                 color: widget.enabled ? McastColors.ink : McastColors.textMuted,
               ),
             ),

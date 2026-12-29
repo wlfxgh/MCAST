@@ -1,6 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+/// Immutable SVG color mapper that recolors strokes directly at vector parse time,
+/// avoiding offscreen `canvas.saveLayer` rasterization blur caused by `colorFilter`.
+class _SolidColorMapper extends ColorMapper {
+  const _SolidColorMapper(this.target);
+
+  final Color target;
+
+  @override
+  Color substitute(String? id, String elementName, String attributeName, Color color) {
+    if (color.a == 0) return color;
+    return target;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _SolidColorMapper && other.target.toARGB32() == target.toARGB32();
+
+  @override
+  int get hashCode => target.toARGB32().hashCode;
+}
+
 /// Renders a Lucide outline SVG icon bundled in `mcast_shared/assets/icons/`.
 class IconParkIcon extends StatelessWidget {
   const IconParkIcon(
@@ -20,7 +41,7 @@ class IconParkIcon extends StatelessWidget {
       'packages/mcast_shared/assets/icons/$name.svg',
       width: size,
       height: size,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+      colorMapper: _SolidColorMapper(color),
     );
   }
 }

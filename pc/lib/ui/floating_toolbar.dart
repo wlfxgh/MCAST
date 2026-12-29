@@ -86,14 +86,14 @@ class FloatingToolbar extends StatelessWidget {
                   const SizedBox(height: 6),
                   _ToolButton(
                     icon: 'pushpin',
-                    tooltip: pinned ? '取消置顶' : '置顶',
+                    tooltip: pinned ? '解顶' : '置顶',
                     activeColor: pinned ? McastColors.ink : null,
                     onTap: onTogglePin,
                   ),
                   const _ToolDivider(),
                   _ToolButton(
                     icon: 'info',
-                    tooltip: '连接信息',
+                    tooltip: '信息',
                     activeColor: infoOpen ? McastColors.deepOcean : null,
                     onTap: onToggleInfo,
                   ),
@@ -126,6 +126,7 @@ class FloatingToolbar extends StatelessWidget {
               tooltip: '断开',
               dangerHover: true,
               btnHeight: 34,
+              preferAbove: true,
               onTap: onDisconnect,
             ),
           ),
@@ -158,6 +159,7 @@ class _ToolButton extends StatefulWidget {
     this.enabled = true,
     this.dangerHover = false,
     this.btnHeight = 38,
+    this.preferAbove = false,
   });
 
   final String icon;
@@ -167,6 +169,7 @@ class _ToolButton extends StatefulWidget {
   final bool enabled;
   final bool dangerHover;
   final double btnHeight;
+  final bool preferAbove;
 
   @override
   State<_ToolButton> createState() => _ToolButtonState();
@@ -199,6 +202,16 @@ class _ToolButtonState extends State<_ToolButton> {
 
     return Tooltip(
       message: widget.tooltip,
+      preferBelow: !widget.preferAbove,
+      verticalOffset: 20,
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+      textStyle: const TextStyle(
+        color: Colors.white,
+        fontSize: 10.0,
+        height: 1.2,
+        fontWeight: FontWeight.w600,
+      ),
       child: MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
@@ -218,7 +231,7 @@ class _ToolButtonState extends State<_ToolButton> {
               borderRadius: BorderRadius.circular(McastRadius.sm),
               border: Border.all(color: borderColor, width: 1),
             ),
-            child: IconParkIcon(widget.icon, size: 18.5, color: iconColor),
+            child: IconParkIcon(widget.icon, size: 16.0, color: iconColor),
           ),
         ),
       ),
