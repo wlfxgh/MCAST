@@ -10,6 +10,7 @@ class SettingsPopover extends StatelessWidget {
     required this.onToggleOption,
     required this.onToggleSwapNavKeys,
     required this.onSetCloseToTray,
+    required this.onSetThemeMode,
     required this.onSetResolution,
     required this.onSetTransportMode,
     required this.onPullClipboard,
@@ -43,6 +44,7 @@ class SettingsPopover extends StatelessWidget {
   final ValueChanged<int> onToggleOption;
   final VoidCallback onToggleSwapNavKeys;
   final ValueChanged<bool> onSetCloseToTray;
+  final ValueChanged<int> onSetThemeMode;
   final ValueChanged<int> onSetResolution;
   final ValueChanged<int> onSetTransportMode;
   final VoidCallback onPullClipboard;
@@ -51,6 +53,7 @@ class SettingsPopover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final canSwitch = snapshot.transportMode == McastTransportMode.direct &&
         snapshot.channelEnabled &&
         snapshot.channelTarget != 0;
@@ -66,9 +69,9 @@ class SettingsPopover extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: McastColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: McastColors.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -78,19 +81,19 @@ class SettingsPopover extends StatelessWidget {
           Container(
             height: 38,
             padding: const EdgeInsets.only(left: 12, right: 6),
-            decoration: const BoxDecoration(
-              color: McastColors.surface,
-              border: Border(bottom: BorderSide(color: McastColors.border, width: 1)),
+            decoration: BoxDecoration(
+              color: p.surface,
+              border: Border(bottom: BorderSide(color: p.border, width: 1)),
             ),
             child: Row(
               children: [
-                const Text(
+                Text(
                   '设置',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.6,
-                    color: McastColors.ink,
+                    color: p.ink,
                   ),
                 ),
                 const Spacer(),
@@ -110,7 +113,7 @@ class SettingsPopover extends StatelessWidget {
                       enabled: snapshot.isOptionEnabled(_compactOptions[i].bit),
                       onTap: () => onToggleOption(_compactOptions[i].bit),
                     ),
-                    Container(height: 1, color: McastColors.borderSubtle),
+                    Container(height: 1, color: p.borderSubtle),
                   ],
                   _OptionRow(
                     label: '调换返回与多任务键',
@@ -120,14 +123,45 @@ class SettingsPopover extends StatelessWidget {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Container(width: 6, height: 3, color: McastColors.deepOcean),
+                      Container(width: 6, height: 3, color: p.deepOcean),
                       const SizedBox(width: 6),
-                      const Text(
+                      Text(
+                        '主题模式',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      for (int i = 0; i < McastThemeMode.items.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 5),
+                        Expanded(
+                          child: _ResolutionChip(
+                            key: ValueKey('pc-theme-${McastThemeMode.items[i].value}'),
+                            label: McastThemeMode.items[i].label,
+                            selected: snapshot.themeMode == McastThemeMode.items[i].value,
+                            onTap: () => onSetThemeMode(McastThemeMode.items[i].value),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(width: 6, height: 3, color: p.deepOcean),
+                      const SizedBox(width: 6),
+                      Text(
                         '连接方式',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          color: McastColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
@@ -150,14 +184,14 @@ class SettingsPopover extends StatelessWidget {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Container(width: 6, height: 3, color: McastColors.deepOcean),
+                      Container(width: 6, height: 3, color: p.deepOcean),
                       const SizedBox(width: 6),
-                      const Text(
+                      Text(
                         '投屏分辨率',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          color: McastColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
@@ -180,14 +214,14 @@ class SettingsPopover extends StatelessWidget {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Container(width: 6, height: 3, color: McastColors.deepOcean),
+                      Container(width: 6, height: 3, color: p.deepOcean),
                       const SizedBox(width: 6),
-                      const Text(
+                      Text(
                         '关闭按钮行为',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          color: McastColors.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
@@ -241,21 +275,21 @@ class SettingsPopover extends StatelessWidget {
                         margin: const EdgeInsets.only(bottom: 4),
                         padding: const EdgeInsets.fromLTRB(10, 6, 5, 6),
                         decoration: BoxDecoration(
-                          color: McastColors.bg,
+                          color: p.bg,
                           borderRadius: BorderRadius.circular(McastRadius.sm),
-                          border: Border.all(color: McastColors.borderStrong, width: 1),
+                          border: Border.all(color: p.borderStrong, width: 1),
                         ),
                         child: Row(
                           children: [
-                            Container(width: 3, height: 16, color: McastColors.ok),
+                            Container(width: 3, height: 16, color: p.ok),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 pid,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
-                                  color: McastColors.ink,
+                                  color: p.ink,
                                   fontFamily: 'monospace',
                                 ),
                               ),
@@ -270,7 +304,7 @@ class SettingsPopover extends StatelessWidget {
                                   height: 24,
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
-                                    color: McastColors.danger,
+                                    color: p.danger,
                                     borderRadius: BorderRadius.circular(3),
                                   ),
                                   child: const IconParkIcon('close', size: 11, color: Colors.white),
@@ -305,6 +339,7 @@ class _HeaderCloseButtonState extends State<_HeaderCloseButton> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -318,14 +353,14 @@ class _HeaderCloseButtonState extends State<_HeaderCloseButton> {
           height: 24,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: _hover ? McastColors.surfaceHover : McastColors.surface,
+            color: _hover ? p.surfaceHover : p.surface,
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
-              color: _hover ? McastColors.borderStrong : McastColors.surface,
+              color: _hover ? p.borderStrong : p.surface,
               width: 1,
             ),
           ),
-          child: const IconParkIcon('close', size: 12, color: McastColors.ink),
+          child: IconParkIcon('close', size: 12, color: p.ink),
         ),
       ),
     );
@@ -348,6 +383,7 @@ class _OptionRowState extends State<_OptionRow> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -358,17 +394,17 @@ class _OptionRowState extends State<_OptionRow> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 110),
           height: 40,
-          color: _hover ? McastColors.bg : McastColors.surface,
+          color: _hover ? p.bg : p.surface,
           padding: const EdgeInsets.symmetric(horizontal: 2),
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   widget.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: McastColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ),
@@ -379,10 +415,10 @@ class _OptionRowState extends State<_OptionRow> {
                 height: 20,
                 padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(
-                  color: widget.enabled ? McastColors.deepOcean : McastColors.surfaceSubtle,
+                  color: widget.enabled ? p.deepOcean : p.surfaceSubtle,
                   borderRadius: BorderRadius.circular(McastRadius.sm),
                   border: Border.all(
-                    color: widget.enabled ? McastColors.ink : const Color(0xFF94A3B8),
+                    color: widget.enabled ? p.buttonBorderStrong : p.switchTrackOffBorder,
                     width: 1,
                   ),
                 ),
@@ -395,7 +431,7 @@ class _OptionRowState extends State<_OptionRow> {
                     width: 14,
                     height: 14,
                     decoration: BoxDecoration(
-                      color: widget.enabled ? Colors.white : McastColors.steelDark,
+                      color: widget.enabled ? Colors.white : p.switchKnobOff,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -430,11 +466,12 @@ class _ResolutionChipState extends State<_ResolutionChip> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final bg = widget.selected
-        ? McastColors.deepOcean
-        : (_hover ? McastColors.surfaceHover : McastColors.bg);
-    final fg = widget.selected ? Colors.white : McastColors.ink;
-    final border = widget.selected ? McastColors.ink : McastColors.borderStrong;
+        ? p.deepOcean
+        : (_hover ? p.surfaceHover : p.bg);
+    final fg = widget.selected ? p.onAction : p.ink;
+    final border = widget.selected ? p.buttonBorderStrong : p.borderStrong;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -486,7 +523,8 @@ class _ActionButtonState extends State<_ActionButton> {
 
   @override
   Widget build(BuildContext context) {
-    final fg = widget.enabled ? McastColors.ink : McastColors.textMuted;
+    final p = McastColors.of(context);
+    final fg = widget.enabled ? p.ink : p.textMuted;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -500,10 +538,10 @@ class _ActionButtonState extends State<_ActionButton> {
           height: 36,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: _hover && widget.enabled ? McastColors.surfaceHover : McastColors.surface,
+            color: _hover && widget.enabled ? p.surfaceHover : p.surface,
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
-              color: widget.enabled ? McastColors.borderStrong : McastColors.border,
+              color: widget.enabled ? p.borderStrong : p.border,
               width: 1,
             ),
           ),

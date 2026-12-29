@@ -69,14 +69,14 @@ class _PhoneFrameState extends State<PhoneFrame> {
     return Offset(nx, ny);
   }
 
-  Color _stateColor() {
-    if (widget.snapshot.streaming || widget.snapshot.phase == 'connected') return McastColors.ok;
-    if (widget.snapshot.isPairing || widget.snapshot.phase == 'switching') return McastColors.warn;
-    if (widget.snapshot.phase == 'error') return McastColors.danger;
+  Color _stateColor(McastPalette p) {
+    if (widget.snapshot.streaming || widget.snapshot.phase == 'connected') return p.ok;
+    if (widget.snapshot.isPairing || widget.snapshot.phase == 'switching') return p.warn;
+    if (widget.snapshot.phase == 'error') return p.danger;
     if (widget.snapshot.phase == 'scanning' || widget.snapshot.phase == 'idle') {
-      return McastColors.steelMid;
+      return p.steelMid;
     }
-    return McastColors.deepOcean;
+    return p.deepOcean;
   }
 
   int? _androidKeyCode(LogicalKeyboardKey key) {
@@ -144,17 +144,18 @@ class _PhoneFrameState extends State<PhoneFrame> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final s = widget.snapshot;
-    final stateColor = _stateColor();
+    final stateColor = _stateColor(p);
     final showChips = s.isConnected || s.streaming;
 
     return Container(
       width: widget.width,
       height: widget.height,
       decoration: BoxDecoration(
-        color: McastColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: McastColors.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -166,21 +167,21 @@ class _PhoneFrameState extends State<PhoneFrame> {
             child: Container(
               height: PhoneFrame.headerHeight,
               padding: const EdgeInsets.only(left: 11, right: 5),
-              decoration: const BoxDecoration(
-                color: McastColors.surface,
-                border: Border(bottom: BorderSide(color: McastColors.border, width: 1)),
+              decoration: BoxDecoration(
+                color: p.surface,
+                border: Border(bottom: BorderSide(color: p.border, width: 1)),
               ),
               child: Row(
                 children: [
                   const McastLogo(size: 20, variant: McastLogoVariant.pc),
                   const SizedBox(width: 7),
-                  const Text(
+                  Text(
                     'MCAST',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.4,
-                      color: McastColors.ink,
+                      color: p.ink,
                     ),
                   ),
                   const SizedBox(width: 7),
@@ -209,15 +210,15 @@ class _PhoneFrameState extends State<PhoneFrame> {
                   ),
                   _CaptionButton(
                     tooltip: '最小化',
-                    hoverBg: McastColors.surfaceHover,
-                    hoverBorder: McastColors.borderStrong,
+                    hoverBg: p.surfaceHover,
+                    hoverBorder: p.borderStrong,
                     onTap: widget.onMinimize,
-                    child: Container(width: 10, height: 1.5, color: McastColors.ink),
+                    child: Container(width: 10, height: 1.5, color: p.ink),
                   ),
                   _CaptionButton(
                     tooltip: s.closeToTray ? '收起到托盘' : '退出',
-                    hoverBg: McastColors.danger,
-                    hoverBorder: McastColors.danger,
+                    hoverBg: p.danger,
+                    hoverBorder: p.danger,
                     onTap: widget.onClose,
                     hoverIconColor: Colors.white,
                   ),
@@ -316,9 +317,9 @@ class _PhoneFrameState extends State<PhoneFrame> {
           // Bottom Android navigation bar (三大金刚键)
           Container(
             height: PhoneFrame.navBarHeight,
-            decoration: const BoxDecoration(
-              color: McastColors.surface,
-              border: Border(top: BorderSide(color: McastColors.border, width: 1)),
+            decoration: BoxDecoration(
+              color: p.surface,
+              border: Border(top: BorderSide(color: p.border, width: 1)),
             ),
             child: Row(
               children: [
@@ -330,7 +331,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                     onTap: s.swapNavKeys ? widget.onRecents : widget.onBack,
                   ),
                 ),
-                Container(width: 1, height: 22, color: McastColors.borderSubtle),
+                Container(width: 1, height: 22, color: p.borderSubtle),
                 Expanded(
                   child: _NavKeyButton(
                     icon: 'home',
@@ -339,7 +340,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                     onTap: widget.onHome,
                   ),
                 ),
-                Container(width: 1, height: 22, color: McastColors.borderSubtle),
+                Container(width: 1, height: 22, color: p.borderSubtle),
                 Expanded(
                   child: _NavKeyButton(
                     icon: s.swapNavKeys ? 'return' : 'application-menu',
@@ -472,19 +473,20 @@ class _TopChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: McastColors.bg,
+        color: p.bg,
         borderRadius: BorderRadius.circular(McastRadius.sm),
-        border: Border.all(color: McastColors.border, width: 1),
+        border: Border.all(color: p.border, width: 1),
       ),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w600,
-          color: McastColors.ink,
+          color: p.ink,
           fontFamily: 'monospace',
         ),
       ),
@@ -514,6 +516,7 @@ class _NavKeyButtonState extends State<_NavKeyButton> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(
@@ -526,7 +529,7 @@ class _NavKeyButtonState extends State<_NavKeyButton> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 110),
-            color: (_hover && widget.enabled) ? McastColors.surfaceHover : McastColors.surface,
+            color: (_hover && widget.enabled) ? p.surfaceHover : p.surface,
             alignment: Alignment.center,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 160),
@@ -534,7 +537,7 @@ class _NavKeyButtonState extends State<_NavKeyButton> {
                 widget.icon,
                 key: ValueKey(widget.icon),
                 size: 16.0,
-                color: widget.enabled ? McastColors.ink : McastColors.textMuted,
+                color: widget.enabled ? p.ink : p.textMuted,
               ),
             ),
           ),
@@ -551,7 +554,7 @@ class _CaptionButton extends StatefulWidget {
     required this.hoverBg,
     required this.hoverBorder,
     this.child,
-    this.hoverIconColor = McastColors.ink,
+    this.hoverIconColor,
   });
 
   final String tooltip;
@@ -559,7 +562,7 @@ class _CaptionButton extends StatefulWidget {
   final Color hoverBg;
   final Color hoverBorder;
   final Widget? child;
-  final Color hoverIconColor;
+  final Color? hoverIconColor;
 
   @override
   State<_CaptionButton> createState() => _CaptionButtonState();
@@ -570,6 +573,7 @@ class _CaptionButtonState extends State<_CaptionButton> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(
@@ -586,10 +590,10 @@ class _CaptionButtonState extends State<_CaptionButton> {
             margin: const EdgeInsets.only(left: 2),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _hover ? widget.hoverBg : McastColors.surface,
+              color: _hover ? widget.hoverBg : p.surface,
               borderRadius: BorderRadius.circular(McastRadius.sm),
               border: Border.all(
-                color: _hover ? widget.hoverBorder : McastColors.surface,
+                color: _hover ? widget.hoverBorder : p.surface,
                 width: 1,
               ),
             ),
@@ -597,7 +601,7 @@ class _CaptionButtonState extends State<_CaptionButton> {
                 IconParkIcon(
                   'close',
                   size: 12,
-                  color: _hover ? widget.hoverIconColor : McastColors.ink,
+                  color: _hover ? (widget.hoverIconColor ?? p.ink) : p.ink,
                 ),
           ),
         ),
@@ -619,6 +623,7 @@ class _NoticeStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final isPhoneTarget =
         notice.target == McastCtl.phoneOwner || notice.target == McastCtl.phoneOwner5g;
     final acceptLabel = isPhoneTarget
@@ -634,11 +639,11 @@ class _NoticeStrip extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
-      decoration: const BoxDecoration(
-        color: McastColors.warnSurface,
+      decoration: BoxDecoration(
+        color: p.warnSurface,
         border: Border(
-          left: BorderSide(color: McastColors.warn, width: 3),
-          bottom: BorderSide(color: McastColors.borderStrong, width: 1),
+          left: BorderSide(color: p.warn, width: 3),
+          bottom: BorderSide(color: p.borderStrong, width: 1),
         ),
       ),
       child: Row(
@@ -646,7 +651,7 @@ class _NoticeStrip extends StatelessWidget {
           Expanded(
             child: Text(
               notice.text.replaceAll('\n', ' '),
-              style: const TextStyle(fontSize: 11, color: McastColors.ink, height: 1.3),
+              style: TextStyle(fontSize: 11, color: p.ink, height: 1.3),
             ),
           ),
           const SizedBox(width: 6),
@@ -670,6 +675,7 @@ class _MiniActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: TactilePress(
@@ -678,16 +684,19 @@ class _MiniActionButton extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
-            color: primary ? McastColors.ink : McastColors.surface,
+            color: primary ? p.actionFill : p.surface,
             borderRadius: BorderRadius.circular(McastRadius.sm),
-            border: Border.all(color: McastColors.ink, width: 1),
+            border: Border.all(
+              color: primary ? p.buttonBorderStrong : p.borderStrong,
+              width: 1,
+            ),
           ),
           child: Text(
             label,
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
-              color: primary ? Colors.white : McastColors.ink,
+              color: primary ? p.onAction : p.ink,
             ),
           ),
         ),
@@ -707,11 +716,11 @@ class _IdleOverlay extends StatelessWidget {
   final ValueChanged<int> onSetTransportMode;
   final ValueChanged<bool> onToggleHotspot;
 
-  Color _accentPigment() {
-    if (snapshot.isPairing || snapshot.phase == 'switching') return McastColors.warn;
-    if (snapshot.phase == 'error') return McastColors.danger;
-    if (snapshot.phase == 'connected' || snapshot.streaming) return McastColors.ok;
-    return McastColors.deepOcean;
+  Color _accentPigment(McastPalette p) {
+    if (snapshot.isPairing || snapshot.phase == 'switching') return p.warn;
+    if (snapshot.phase == 'error') return p.danger;
+    if (snapshot.phase == 'connected' || snapshot.streaming) return p.ok;
+    return p.deepOcean;
   }
 
   bool _isScanningPhase() {
@@ -732,7 +741,8 @@ class _IdleOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pigment = _accentPigment();
+    final p = McastColors.of(context);
+    final pigment = _accentPigment(p);
     final headline = _headline();
     final canSwitchMode = !snapshot.isPairing && !snapshot.streaming && !snapshot.isConnected;
     final showLan = snapshot.transportMode == McastTransportMode.lan && !snapshot.isPairing;
@@ -763,11 +773,11 @@ class _IdleOverlay extends StatelessWidget {
                   const SizedBox(width: 7),
                   Text(
                     'PC DISPLAY · ${snapshot.phase.toUpperCase()}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.2,
-                      color: McastColors.ink,
+                      color: p.ink,
                       fontFamily: 'monospace',
                     ),
                   ),
@@ -798,9 +808,9 @@ class _IdleOverlay extends StatelessWidget {
                 child: Container(
                   key: ValueKey('${snapshot.phase}-${snapshot.pairingCode}-${snapshot.transportMode}'),
                   decoration: BoxDecoration(
-                    color: McastColors.surface,
+                    color: p.surface,
                     borderRadius: BorderRadius.circular(McastRadius.sm),
-                    border: Border.all(color: McastColors.borderStrong, width: 1.2),
+                    border: Border.all(color: p.borderStrong, width: 1.2),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: IntrinsicHeight(
@@ -818,12 +828,12 @@ class _IdleOverlay extends StatelessWidget {
                               children: [
                                 Text(
                                   headline,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 26,
                                     fontWeight: FontWeight.w800,
                                     height: 1.1,
                                     letterSpacing: 0.4,
-                                    color: McastColors.ink,
+                                    color: p.ink,
                                   ),
                                 ),
                                 if (snapshot.isPairing) ...[
@@ -837,16 +847,16 @@ class _IdleOverlay extends StatelessWidget {
                                         margin: const EdgeInsets.only(right: 5),
                                         alignment: Alignment.center,
                                         decoration: BoxDecoration(
-                                          color: McastColors.bg,
+                                          color: p.bg,
                                           borderRadius: BorderRadius.circular(McastRadius.sm),
-                                          border: Border.all(color: McastColors.ink, width: 1.5),
+                                          border: Border.all(color: p.ink, width: 1.5),
                                         ),
                                         child: Text(
                                           d,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 21,
                                             fontWeight: FontWeight.w800,
-                                            color: McastColors.ink,
+                                            color: p.ink,
                                             fontFamily: 'monospace',
                                           ),
                                         ),
@@ -861,9 +871,9 @@ class _IdleOverlay extends StatelessWidget {
                                       snapshot.status.replaceAll('\n', ' '),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
-                                        color: McastColors.danger,
+                                        color: p.danger,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -909,19 +919,20 @@ class _TransportModeBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return Container(
       width: 234,
       height: 28,
       decoration: BoxDecoration(
-        color: McastColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(McastRadius.sm),
-        border: Border.all(color: McastColors.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Row(
         children: [
           for (int i = 0; i < McastTransportMode.items.length; i++) ...[
-            if (i > 0) Container(width: 1, color: McastColors.border),
+            if (i > 0) Container(width: 1, color: p.border),
             Expanded(
               child: _ModeSegment(
                 key: ValueKey('pc-mode-${McastTransportMode.items[i].value}'),
@@ -961,12 +972,13 @@ class _ModeSegmentState extends State<_ModeSegment> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final bg = widget.selected
-        ? McastColors.deepOcean
-        : (_hover && widget.enabled ? McastColors.surfaceHover : McastColors.surface);
+        ? p.deepOcean
+        : (_hover && widget.enabled ? p.surfaceHover : p.surface);
     final fg = widget.selected
-        ? Colors.white
-        : (widget.enabled ? McastColors.ink : McastColors.textMuted);
+        ? p.onAction
+        : (widget.enabled ? p.ink : p.textMuted);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -1002,13 +1014,14 @@ class _LanAddressStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     if (ips.isEmpty) {
-      return const Text(
+      return Text(
         '未检测到局域网 IP',
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          color: McastColors.textSecondary,
+          color: p.textSecondary,
         ),
       );
     }
@@ -1018,12 +1031,12 @@ class _LanAddressStrip extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
+          Text(
             '本机地址（点击复制）',
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
-              color: McastColors.textMuted,
+              color: p.textMuted,
             ),
           ),
           const SizedBox(height: 5),
@@ -1049,6 +1062,7 @@ class _HotspotPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final active = snapshot.hotspotActive;
     final busy = snapshot.hotspotBusy;
 
@@ -1086,12 +1100,12 @@ class _HotspotPanel extends StatelessWidget {
               onTap: () => onToggle(true),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               '也可让电脑连接手机热点',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
-                color: McastColors.textSecondary,
+                color: p.textSecondary,
               ),
             ),
             if (snapshot.localIps.isNotEmpty) ...[
@@ -1108,10 +1122,10 @@ class _HotspotPanel extends StatelessWidget {
                 snapshot.hotspotError,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w600,
-                  color: McastColors.danger,
+                  color: p.danger,
                   height: 1.3,
                 ),
               ),
@@ -1146,12 +1160,13 @@ class _HotspotActionButtonState extends State<_HotspotActionButton> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final bg = !widget.enabled
-        ? McastColors.surfaceSubtle
+        ? p.surfaceSubtle
         : widget.danger
-            ? (_hover ? const Color(0xFFB91C1C) : McastColors.danger)
-            : (_hover ? McastColors.deepOcean : McastColors.ink);
-    final fg = widget.enabled ? Colors.white : McastColors.textMuted;
+            ? (_hover ? const Color(0xFF991B1B) : p.danger)
+            : (_hover ? p.signalBlue : p.actionFill);
+    final fg = widget.enabled ? p.onAction : p.textMuted;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -1170,7 +1185,7 @@ class _HotspotActionButtonState extends State<_HotspotActionButton> {
             color: bg,
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
-              color: widget.enabled ? McastColors.ink : McastColors.border,
+              color: widget.enabled ? p.buttonBorderStrong : p.border,
               width: 1,
             ),
           ),
@@ -1206,6 +1221,7 @@ class _CopyChipState extends State<_CopyChip> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: TactilePress(
@@ -1214,10 +1230,10 @@ class _CopyChipState extends State<_CopyChip> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: McastColors.bg,
+            color: p.bg,
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
-              color: _copied ? McastColors.ok : McastColors.borderStrong,
+              color: _copied ? p.ok : p.borderStrong,
               width: 1,
             ),
           ),
@@ -1226,10 +1242,10 @@ class _CopyChipState extends State<_CopyChip> {
             children: [
               Text(
                 widget.text,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: McastColors.ink,
+                  color: p.ink,
                   fontFamily: 'monospace',
                 ),
               ),
@@ -1237,7 +1253,7 @@ class _CopyChipState extends State<_CopyChip> {
               IconParkIcon(
                 _copied ? 'check' : 'copy',
                 size: 11,
-                color: _copied ? McastColors.ok : McastColors.textMuted,
+                color: _copied ? p.ok : p.textMuted,
               ),
             ],
           ),
@@ -1270,6 +1286,7 @@ class _CopyRowState extends State<_CopyRow> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -1277,10 +1294,10 @@ class _CopyRowState extends State<_CopyRow> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: McastColors.bg,
+            color: p.bg,
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
-              color: _copied ? McastColors.ok : McastColors.border,
+              color: _copied ? p.ok : p.border,
               width: 1,
             ),
           ),
@@ -1288,9 +1305,9 @@ class _CopyRowState extends State<_CopyRow> {
             children: [
               Text(
                 widget.label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
-                  color: McastColors.textSecondary,
+                  color: p.textSecondary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -1301,10 +1318,10 @@ class _CopyRowState extends State<_CopyRow> {
                   textAlign: TextAlign.right,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: McastColors.ink,
+                    color: p.ink,
                     fontFamily: 'monospace',
                   ),
                 ),
@@ -1313,7 +1330,7 @@ class _CopyRowState extends State<_CopyRow> {
               IconParkIcon(
                 _copied ? 'check' : 'copy',
                 size: 11,
-                color: _copied ? McastColors.ok : McastColors.textMuted,
+                color: _copied ? p.ok : p.textMuted,
               ),
             ],
           ),

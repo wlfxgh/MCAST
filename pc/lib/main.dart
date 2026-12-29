@@ -20,8 +20,20 @@ void main() {
 
 enum _SidePanel { none, info, settings, files, about }
 
-class McastPcApp extends StatelessWidget {
+class McastPcApp extends StatefulWidget {
   const McastPcApp({super.key});
+
+  @override
+  State<McastPcApp> createState() => _McastPcAppState();
+}
+
+class _McastPcAppState extends State<McastPcApp> {
+  ThemeMode _themeMode = ThemeMode.system;
+
+  void _setThemeMode(ThemeMode next) {
+    if (_themeMode == next) return;
+    setState(() => _themeMode = next);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,13 +41,17 @@ class McastPcApp extends StatelessWidget {
       title: 'MCAST',
       debugShowCheckedModeBanner: false,
       theme: mcastTheme().copyWith(scaffoldBackgroundColor: Colors.transparent),
-      home: const PcShellPage(),
+      darkTheme: mcastDarkTheme().copyWith(scaffoldBackgroundColor: Colors.transparent),
+      themeMode: _themeMode,
+      home: PcShellPage(onThemeModeChanged: _setThemeMode),
     );
   }
 }
 
 class PcShellPage extends StatefulWidget {
-  const PcShellPage({super.key});
+  const PcShellPage({super.key, this.onThemeModeChanged});
+
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
 
   @override
   State<PcShellPage> createState() => _PcShellPageState();
@@ -133,6 +149,7 @@ class _PcShellPageState extends State<PcShellPage> {
       } catch (_) {}
 
       _snap = bridge.snapshot();
+      widget.onThemeModeChanged?.call(McastThemeMode.toFlutterThemeMode(_snap.themeMode));
       _sub = bridge.stream.listen(_onSnapshot);
       bridge.start();
       await _applyPin(_snap.alwaysOnTop);
@@ -145,6 +162,7 @@ class _PcShellPageState extends State<PcShellPage> {
   void _onSnapshot(McastSnapshot next) {
     final prevPin = _snap.alwaysOnTop;
     final prevCloseToTray = _snap.closeToTray;
+    final prevThemeMode = _snap.themeMode;
     final hasValidSize = next.videoW > 0 && next.videoH > 0;
     final aspectChanged = _wasStreaming &&
         hasValidSize &&
@@ -163,6 +181,9 @@ class _PcShellPageState extends State<PcShellPage> {
     }
     if (next.closeToTray != prevCloseToTray) {
       _applyCloseToTray(next.closeToTray);
+    }
+    if (next.themeMode != prevThemeMode) {
+      widget.onThemeModeChanged?.call(McastThemeMode.toFlutterThemeMode(next.themeMode));
     }
     if (_hiddenInTray && (next.isPairing || next.streaming || next.phase == 'connected')) {
       _winChannel.invokeMethod('showFromTray');
@@ -308,6 +329,7 @@ class _PcShellPageState extends State<PcShellPage> {
           onToggleOption: (bit) => _bridge?.toggleOption(bit),
           onToggleSwapNavKeys: () => _bridge?.setSwapNavKeys(!_snap.swapNavKeys),
           onSetCloseToTray: (on) => _bridge?.setCloseToTray(on),
+          onSetThemeMode: (m) => _bridge?.setThemeMode(m),
           onSetResolution: (r) => _bridge?.setResolution(r),
           onSetTransportMode: (m) => _bridge?.setTransportMode(m),
           onPullClipboard: () => _bridge?.pullClipboard(),

@@ -42,10 +42,9 @@ class InfoPopover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final s = snapshot;
-    final chText = s.linkFreq > 0
-        ? '${s.channelLabel} · ${s.linkFreq} MHz'
-        : '—';
+    final chText = s.linkFreq > 0 ? '${s.channelLabel} · ${s.linkFreq} MHz' : '—';
     final resText = (s.videoW > 0 && s.videoH > 0) ? '${s.videoW}×${s.videoH}' : '—';
     final fpsText = s.streaming ? '${s.fps.toStringAsFixed(1)} fps' : '—';
     final frameP95Text = s.streaming ? '${s.frameP95Ms.toStringAsFixed(1)} ms' : '—';
@@ -64,9 +63,9 @@ class InfoPopover extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: McastColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: McastColors.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -76,19 +75,19 @@ class InfoPopover extends StatelessWidget {
           Container(
             height: 38,
             padding: const EdgeInsets.only(left: 12, right: 6),
-            decoration: const BoxDecoration(
-              color: McastColors.surface,
-              border: Border(bottom: BorderSide(color: McastColors.border, width: 1)),
+            decoration: BoxDecoration(
+              color: p.surface,
+              border: Border(bottom: BorderSide(color: p.border, width: 1)),
             ),
             child: Row(
               children: [
-                const Text(
+                Text(
                   '连接信息',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.6,
-                    color: McastColors.ink,
+                    color: p.ink,
                   ),
                 ),
                 const Spacer(),
@@ -174,19 +173,20 @@ class _GroupTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
         children: [
-          Container(width: 6, height: 3, color: McastColors.deepOcean),
+          Container(width: 6, height: 3, color: p.deepOcean),
           const SizedBox(width: 6),
           Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.4,
-              color: McastColors.textSecondary,
+              color: p.textSecondary,
             ),
           ),
         ],
@@ -208,16 +208,17 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return Container(
       height: 28,
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: McastColors.borderSubtle, width: 1)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: p.borderSubtle, width: 1)),
       ),
       child: Row(
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 11.5, color: McastColors.textSecondary),
+            style: TextStyle(fontSize: 11.5, color: p.textSecondary),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -229,7 +230,7 @@ class _InfoRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: McastColors.ink,
+                color: p.ink,
                 fontFamily: mono ? 'monospace' : null,
               ),
             ),
@@ -254,6 +255,7 @@ class _CloseBtnState extends State<_CloseBtn> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -267,14 +269,14 @@ class _CloseBtnState extends State<_CloseBtn> {
           height: 24,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: _hover ? McastColors.surfaceHover : McastColors.surface,
+            color: _hover ? p.surfaceHover : p.surface,
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
-              color: _hover ? McastColors.borderStrong : McastColors.surface,
+              color: _hover ? p.borderStrong : p.surface,
               width: 1,
             ),
           ),
-          child: const IconParkIcon('close', size: 12, color: McastColors.ink),
+          child: IconParkIcon('close', size: 12, color: p.ink),
         ),
       ),
     );

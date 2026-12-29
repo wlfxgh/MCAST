@@ -112,6 +112,7 @@ pub struct PcSnapshot {
     pub always_on_top: bool,
     pub swap_nav_keys: bool,
     pub close_to_tray: bool,
+    pub theme_mode: u8,
     pub resolution: u16,
     pub transport_mode: u8,
     pub local_ips: Vec<String>,
@@ -161,6 +162,7 @@ impl Default for PcSnapshot {
             always_on_top: s.always_on_top,
             swap_nav_keys: s.swap_nav_keys,
             close_to_tray: s.close_to_tray,
+            theme_mode: s.theme_mode,
             resolution: s.resolution,
             transport_mode: s.transport_mode,
             local_ips: Vec::new(),
@@ -245,7 +247,7 @@ impl PcSnapshot {
                 "{{",
                 "\"phase\":{},\"status\":{},\"pairingCode\":{},\"gpuName\":{},",
                 "\"streaming\":{},\"videoW\":{},\"videoH\":{},",
-                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"closeToTray\":{},\"resolution\":{},",
+                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"closeToTray\":{},\"themeMode\":{},\"resolution\":{},",
                 "\"transportMode\":{},\"localIps\":[{}],\"peerIp\":{},",
                 "\"hotspotActive\":{},\"hotspotBusy\":{},\"hotspotSsid\":{},\"hotspotPass\":{},\"hotspotIp\":{},\"hotspotError\":{},",
                 "\"linkFreq\":{},\"phoneStaFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
@@ -266,6 +268,7 @@ impl PcSnapshot {
             self.always_on_top,
             self.swap_nav_keys,
             self.close_to_tray,
+            self.theme_mode,
             self.resolution,
             self.transport_mode,
             local_ips.join(","),
@@ -503,6 +506,7 @@ impl PcController {
             resolution: st.snap.resolution,
             transport_mode: st.snap.transport_mode,
             close_to_tray: st.snap.close_to_tray,
+            theme_mode: st.snap.theme_mode,
         });
         if (prev ^ opts) & opt::AUDIO != 0 {
             let _ = self.audio_tx.send(AudioMsg::Enable(opts & opt::AUDIO != 0));
@@ -523,6 +527,7 @@ impl PcController {
             resolution: st.snap.resolution,
             transport_mode: st.snap.transport_mode,
             close_to_tray: st.snap.close_to_tray,
+            theme_mode: st.snap.theme_mode,
         });
         st.notify();
     }
@@ -537,6 +542,7 @@ impl PcController {
             resolution: st.snap.resolution,
             transport_mode: st.snap.transport_mode,
             close_to_tray: st.snap.close_to_tray,
+            theme_mode: st.snap.theme_mode,
         });
         st.notify();
     }
@@ -551,6 +557,23 @@ impl PcController {
             resolution: st.snap.resolution,
             transport_mode: st.snap.transport_mode,
             close_to_tray: on,
+            theme_mode: st.snap.theme_mode,
+        });
+        st.notify();
+    }
+
+    pub fn set_theme_mode(&self, next_mode: u8) {
+        let val = settings::normalize_theme_mode(next_mode);
+        let mut st = self.state.lock().unwrap();
+        st.snap.theme_mode = val;
+        settings::save(&Settings {
+            options: st.snap.options,
+            always_on_top: st.snap.always_on_top,
+            swap_nav_keys: st.snap.swap_nav_keys,
+            resolution: st.snap.resolution,
+            transport_mode: st.snap.transport_mode,
+            close_to_tray: st.snap.close_to_tray,
+            theme_mode: val,
         });
         st.notify();
     }
@@ -567,6 +590,7 @@ impl PcController {
                 resolution: val,
                 transport_mode: st.snap.transport_mode,
                 close_to_tray: st.snap.close_to_tray,
+                theme_mode: st.snap.theme_mode,
             });
             st.notify();
         }
@@ -588,6 +612,7 @@ impl PcController {
                 resolution: st.snap.resolution,
                 transport_mode: val,
                 close_to_tray: st.snap.close_to_tray,
+                theme_mode: st.snap.theme_mode,
             });
             st.notify();
             diff

@@ -50,6 +50,7 @@ class PcBridge {
         _setAlwaysOnTop = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_always_on_top'),
         _setSwapNavKeys = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_swap_nav_keys'),
         _setCloseToTray = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_close_to_tray'),
+        _setThemeMode = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_set_theme_mode'),
         _setResolution = lib.lookupFunction<_SetU16C, _SetU16D>('mcast_pc_set_resolution'),
         _setTransportMode = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_set_transport_mode'),
         _setHotspot = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_hotspot'),
@@ -91,6 +92,7 @@ class PcBridge {
   final _SetBoolD _setAlwaysOnTop;
   final _SetBoolD _setSwapNavKeys;
   final _SetBoolD _setCloseToTray;
+  final _SwitchChD _setThemeMode;
   final _SetU16D _setResolution;
   final _SwitchChD _setTransportMode;
   final _SetBoolD _setHotspot;
@@ -165,6 +167,10 @@ class PcBridge {
 
   void setCloseToTray(bool on) {
     if (!_disposed) _setCloseToTray(_ptr, on);
+  }
+
+  void setThemeMode(int mode) {
+    if (!_disposed) _setThemeMode(_ptr, mode);
   }
 
   void setResolution(int maxShort) {

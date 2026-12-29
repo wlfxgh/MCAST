@@ -4,6 +4,7 @@ import 'package:mcast_pc/main.dart';
 import 'package:mcast_pc/ui/about_popover.dart';
 import 'package:mcast_pc/ui/file_popover.dart';
 import 'package:mcast_pc/ui/floating_toolbar.dart';
+import 'package:mcast_pc/ui/info_popover.dart';
 import 'package:mcast_pc/ui/phone_frame.dart';
 import 'package:mcast_pc/ui/settings_popover.dart';
 import 'package:mcast_shared/mcast_shared.dart';
@@ -309,6 +310,7 @@ void main() {
               onToggleOption: (_) {},
               onToggleSwapNavKeys: () {},
               onSetCloseToTray: (on) => picked = on,
+              onSetThemeMode: (_) {},
               onSetResolution: (_) {},
               onSetTransportMode: (_) {},
               onPullClipboard: () {},
@@ -323,9 +325,11 @@ void main() {
     expect(find.text('关闭按钮行为'), findsOneWidget);
     expect(find.text('直接退出'), findsOneWidget);
     expect(find.text('收起到托盘'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('close-behavior-tray')));
     await tester.tap(find.byKey(const ValueKey('close-behavior-tray')));
     await tester.pump();
     expect(picked, isTrue);
+    await tester.ensureVisible(find.byKey(const ValueKey('close-behavior-exit')));
     await tester.tap(find.byKey(const ValueKey('close-behavior-exit')));
     await tester.pump();
     expect(picked, isFalse);
@@ -359,6 +363,102 @@ void main() {
     );
     await tester.pump();
     expect(find.byTooltip('收起到托盘'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('settings popover switches theme modes and all PC panels render in dark theme', (tester) async {
+    int? pickedTheme;
+    const snap = McastSnapshot(
+      phase: 'scanning',
+      transportMode: McastTransportMode.lan,
+      localIps: ['192.168.1.100'],
+      themeMode: McastThemeMode.dark,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: mcastTheme(),
+        darkTheme: mcastDarkTheme(),
+        themeMode: ThemeMode.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                PhoneFrame(
+                  snapshot: snap,
+                  textureId: -1,
+                  width: 440,
+                  height: 620,
+                  onStartDrag: () {},
+                  onMinimize: () {},
+                  onClose: () {},
+                  onBack: () {},
+                  onHome: () {},
+                  onRecents: () {},
+                  onControl: (_) {},
+                  onMove: (_) {},
+                  onSyncClipboardOut: () {},
+                  onSwitchChannel: (_) {},
+                  onDismissNotice: () {},
+                  onSetTransportMode: (_) {},
+                  onToggleHotspot: (_) {},
+                ),
+                FloatingToolbar(
+                  snapshot: snap,
+                  height: 620,
+                  infoOpen: false,
+                  settingsOpen: true,
+                  filesOpen: false,
+                  aboutOpen: false,
+                  onToggleAudio: () {},
+                  onPullClipboard: () {},
+                  onToggleFiles: () {},
+                  onTogglePin: () {},
+                  onToggleInfo: () {},
+                  onToggleSettings: () {},
+                  onToggleAbout: () {},
+                  onDisconnect: () {},
+                ),
+                SettingsPopover(
+                  snapshot: snap,
+                  onClose: () {},
+                  onToggleOption: (_) {},
+                  onToggleSwapNavKeys: () {},
+                  onSetCloseToTray: (_) {},
+                  onSetThemeMode: (m) => pickedTheme = m,
+                  onSetResolution: (_) {},
+                  onSetTransportMode: (_) {},
+                  onPullClipboard: () {},
+                  onSwitchChannel: (_) {},
+                  onUnpairPeer: (_) {},
+                ),
+                InfoPopover(snapshot: snap, onClose: () {}),
+                FilePopover(
+                  snapshot: snap,
+                  onClose: () {},
+                  onPickFiles: () {},
+                  onOpenFolder: () {},
+                  onCancelFile: (_) {},
+                ),
+                AboutPopover(onClose: () {}, onOpenReleases: () {}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('主题模式'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pc-theme-1')));
+    await tester.pump();
+    expect(pickedTheme, McastThemeMode.light);
+    await tester.tap(find.byKey(const ValueKey('pc-theme-2')));
+    await tester.pump();
+    expect(pickedTheme, McastThemeMode.dark);
+    await tester.tap(find.byKey(const ValueKey('pc-theme-0')));
+    await tester.pump();
+    expect(pickedTheme, McastThemeMode.system);
     expect(tester.takeException(), isNull);
   });
 }

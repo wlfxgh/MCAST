@@ -136,6 +136,15 @@ pub unsafe extern "C" fn mcast_pc_set_close_to_tray(ptr: *mut PcController, on: 
 /// # Safety
 /// `ptr` must be valid.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_set_theme_mode(ptr: *mut PcController, mode: u8) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.set_theme_mode(mode);
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn mcast_pc_set_resolution(ptr: *mut PcController, max_short: u16) {
     if let Some(c) = unsafe { ptr.as_ref() } {
         c.set_resolution(max_short);

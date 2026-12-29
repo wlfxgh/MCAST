@@ -40,6 +40,7 @@ class FloatingToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final audioOn = snapshot.audioEnabled;
     final pinned = snapshot.alwaysOnTop;
 
@@ -47,9 +48,9 @@ class FloatingToolbar extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: McastColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: McastColors.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -64,7 +65,7 @@ class FloatingToolbar extends StatelessWidget {
                   _ToolButton(
                     icon: audioOn ? 'volume-notice' : 'volume-mute',
                     tooltip: audioOn ? '静音' : '声音',
-                    activeColor: audioOn ? McastColors.deepOcean : null,
+                    activeColor: audioOn ? p.deepOcean : null,
                     onTap: onToggleAudio,
                   ),
                   const SizedBox(height: 6),
@@ -79,36 +80,36 @@ class FloatingToolbar extends StatelessWidget {
                     icon: 'file-transfer',
                     tooltip: '传文件',
                     activeColor: filesOpen
-                        ? McastColors.deepOcean
-                        : (snapshot.hasActiveTransfer ? McastColors.ok : null),
+                        ? p.deepOcean
+                        : (snapshot.hasActiveTransfer ? p.ok : null),
                     onTap: onToggleFiles,
                   ),
                   const SizedBox(height: 6),
                   _ToolButton(
                     icon: 'pushpin',
                     tooltip: pinned ? '解顶' : '置顶',
-                    activeColor: pinned ? McastColors.ink : null,
+                    activeColor: pinned ? p.actionFill : null,
                     onTap: onTogglePin,
                   ),
                   const _ToolDivider(),
                   _ToolButton(
                     icon: 'info',
                     tooltip: '信息',
-                    activeColor: infoOpen ? McastColors.deepOcean : null,
+                    activeColor: infoOpen ? p.deepOcean : null,
                     onTap: onToggleInfo,
                   ),
                   const SizedBox(height: 6),
                   _ToolButton(
                     icon: 'setting-two',
                     tooltip: '设置',
-                    activeColor: settingsOpen ? McastColors.deepOcean : null,
+                    activeColor: settingsOpen ? p.deepOcean : null,
                     onTap: onToggleSettings,
                   ),
                   const SizedBox(height: 6),
                   _ToolButton(
                     icon: 'about',
                     tooltip: '关于',
-                    activeColor: aboutOpen ? McastColors.deepOcean : null,
+                    activeColor: aboutOpen ? p.deepOcean : null,
                     onTap: onToggleAbout,
                   ),
                 ],
@@ -118,8 +119,8 @@ class FloatingToolbar extends StatelessWidget {
           Container(
             height: 42.0,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: McastColors.border, width: 1)),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: p.border, width: 1)),
             ),
             child: _ToolButton(
               icon: 'power',
@@ -141,11 +142,12 @@ class _ToolDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return Container(
       width: 24,
       height: 1,
       margin: const EdgeInsets.symmetric(vertical: 8),
-      color: McastColors.border,
+      color: p.border,
     );
   }
 }
@@ -180,23 +182,24 @@ class _ToolButtonState extends State<_ToolButton> {
 
   @override
   Widget build(BuildContext context) {
-    Color bg = McastColors.surface;
-    Color borderColor = McastColors.surface;
-    Color iconColor = widget.enabled ? McastColors.ink : McastColors.textMuted;
+    final p = McastColors.of(context);
+    Color bg = p.surface;
+    Color borderColor = p.surface;
+    Color iconColor = widget.enabled ? p.ink : p.textMuted;
 
     if (widget.activeColor != null) {
       bg = widget.activeColor!;
-      borderColor = McastColors.ink;
-      iconColor = Colors.white;
+      borderColor = p.buttonBorderStrong;
+      iconColor = p.onAction;
     } else if (_hover && widget.enabled) {
       if (widget.dangerHover) {
-        bg = McastColors.danger;
-        borderColor = McastColors.danger;
+        bg = p.danger;
+        borderColor = p.danger;
         iconColor = Colors.white;
       } else {
-        bg = McastColors.surfaceHover;
-        borderColor = McastColors.borderStrong;
-        iconColor = McastColors.ink;
+        bg = p.surfaceHover;
+        borderColor = p.borderStrong;
+        iconColor = p.ink;
       }
     }
 
@@ -206,8 +209,8 @@ class _ToolButtonState extends State<_ToolButton> {
       verticalOffset: 20,
       margin: EdgeInsets.zero,
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-      textStyle: const TextStyle(
-        color: Colors.white,
+      textStyle: TextStyle(
+        color: p.tooltipFg,
         fontSize: 10.0,
         height: 1.2,
         fontWeight: FontWeight.w600,

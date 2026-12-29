@@ -23,6 +23,7 @@ class FilePopover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final canSend = snapshot.isConnected || snapshot.streaming;
     final transfers = snapshot.transfers;
 
@@ -30,9 +31,9 @@ class FilePopover extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: McastColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: McastColors.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -42,19 +43,19 @@ class FilePopover extends StatelessWidget {
           Container(
             height: 38,
             padding: const EdgeInsets.only(left: 12, right: 6),
-            decoration: const BoxDecoration(
-              color: McastColors.surface,
-              border: Border(bottom: BorderSide(color: McastColors.border, width: 1)),
+            decoration: BoxDecoration(
+              color: p.surface,
+              border: Border(bottom: BorderSide(color: p.border, width: 1)),
             ),
             child: Row(
               children: [
-                const Text(
+                Text(
                   '文件传输',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.6,
-                    color: McastColors.ink,
+                    color: p.ink,
                   ),
                 ),
                 const Spacer(),
@@ -90,30 +91,30 @@ class FilePopover extends StatelessWidget {
             margin: const EdgeInsets.symmetric(horizontal: 12),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              color: McastColors.bg,
+              color: p.bg,
               borderRadius: BorderRadius.circular(McastRadius.sm),
-              border: Border.all(color: McastColors.border, width: 1),
+              border: Border.all(color: p.border, width: 1),
             ),
-            child: const Text(
+            child: Text(
               '可直接拖入文件到投屏窗口发送',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11,
-                color: McastColors.textSecondary,
+                color: p.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
           ),
           const SizedBox(height: 10),
-          Container(height: 1, color: McastColors.borderSubtle),
+          Container(height: 1, color: p.borderSubtle),
           Expanded(
             child: transfers.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       '暂无传输记录',
                       style: TextStyle(
                         fontSize: 12,
-                        color: McastColors.textMuted,
+                        color: p.textMuted,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -140,22 +141,23 @@ class _TransferItem extends StatelessWidget {
   final McastFileTransfer item;
   final VoidCallback onCancel;
 
-  Color _accent() {
-    if (item.status == 'done') return McastColors.ok;
-    if (item.status == 'failed') return McastColors.danger;
-    if (item.status == 'canceled') return McastColors.steelMid;
-    return McastColors.deepOcean;
+  Color _accent(McastPalette p) {
+    if (item.status == 'done') return p.ok;
+    if (item.status == 'failed') return p.danger;
+    if (item.status == 'canceled') return p.steelMid;
+    return p.deepOcean;
   }
 
   @override
   Widget build(BuildContext context) {
-    final accent = _accent();
+    final p = McastColors.of(context);
+    final accent = _accent(p);
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
       decoration: BoxDecoration(
-        color: McastColors.bg,
+        color: p.bg,
         borderRadius: BorderRadius.circular(McastRadius.sm),
-        border: Border.all(color: McastColors.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -183,10 +185,10 @@ class _TransferItem extends StatelessWidget {
                   item.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: McastColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ),
@@ -202,7 +204,7 @@ class _TransferItem extends StatelessWidget {
                       height: 20,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: McastColors.danger,
+                        color: p.danger,
                         borderRadius: BorderRadius.circular(2),
                       ),
                       child: const IconParkIcon('close', size: 9, color: Colors.white),
@@ -216,7 +218,7 @@ class _TransferItem extends StatelessWidget {
           Container(
             height: 4,
             decoration: BoxDecoration(
-              color: McastColors.surfaceSubtle,
+              color: p.surfaceSubtle,
               borderRadius: BorderRadius.circular(1),
             ),
             alignment: Alignment.centerLeft,
@@ -241,9 +243,7 @@ class _TransferItem extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 10,
                     fontFamily: 'monospace',
-                    color: item.status == 'failed'
-                        ? McastColors.danger
-                        : McastColors.textSecondary,
+                    color: item.status == 'failed' ? p.danger : p.textSecondary,
                   ),
                 ),
               ),
@@ -278,6 +278,7 @@ class _HeaderCloseBtnState extends State<_HeaderCloseBtn> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -291,14 +292,14 @@ class _HeaderCloseBtnState extends State<_HeaderCloseBtn> {
           height: 24,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: _hover ? McastColors.surfaceHover : McastColors.surface,
+            color: _hover ? p.surfaceHover : p.surface,
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
-              color: _hover ? McastColors.borderStrong : McastColors.surface,
+              color: _hover ? p.borderStrong : p.surface,
               width: 1,
             ),
           ),
-          child: const IconParkIcon('close', size: 12, color: McastColors.ink),
+          child: IconParkIcon('close', size: 12, color: p.ink),
         ),
       ),
     );
@@ -327,21 +328,22 @@ class _FileActionButtonState extends State<_FileActionButton> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     Color bg;
     Color fg;
     Color border;
     if (!widget.enabled) {
-      bg = McastColors.surfaceSubtle;
-      fg = McastColors.textMuted;
-      border = McastColors.border;
+      bg = p.surfaceSubtle;
+      fg = p.textMuted;
+      border = p.border;
     } else if (widget.primary) {
-      bg = _hover ? McastColors.signalBlue : McastColors.deepOcean;
-      fg = Colors.white;
-      border = McastColors.ink;
+      bg = _hover ? p.signalBlue : p.deepOcean;
+      fg = p.onAction;
+      border = p.buttonBorderStrong;
     } else {
-      bg = _hover ? McastColors.surfaceHover : McastColors.surface;
-      fg = McastColors.ink;
-      border = McastColors.borderStrong;
+      bg = _hover ? p.surfaceHover : p.surface;
+      fg = p.ink;
+      border = p.borderStrong;
     }
 
     return MouseRegion(

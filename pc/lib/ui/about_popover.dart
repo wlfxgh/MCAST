@@ -17,13 +17,14 @@ class AboutPopover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: McastColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: McastColors.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -33,19 +34,19 @@ class AboutPopover extends StatelessWidget {
           Container(
             height: 38,
             padding: const EdgeInsets.only(left: 12, right: 6),
-            decoration: const BoxDecoration(
-              color: McastColors.surface,
-              border: Border(bottom: BorderSide(color: McastColors.border, width: 1)),
+            decoration: BoxDecoration(
+              color: p.surface,
+              border: Border(bottom: BorderSide(color: p.border, width: 1)),
             ),
             child: Row(
               children: [
-                const Text(
+                Text(
                   '关于',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.6,
-                    color: McastColors.ink,
+                    color: p.ink,
                   ),
                 ),
                 const Spacer(),
@@ -62,9 +63,9 @@ class AboutPopover extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: McastColors.bg,
+                      color: p.bg,
                       borderRadius: BorderRadius.circular(McastRadius.sm),
-                      border: Border.all(color: McastColors.borderStrong, width: 1),
+                      border: Border.all(color: p.borderStrong, width: 1),
                     ),
                     child: Row(
                       children: [
@@ -73,13 +74,13 @@ class AboutPopover extends StatelessWidget {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               McastMeta.appName,
                               style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 1.6,
-                                color: McastColors.ink,
+                                color: p.ink,
                                 height: 1.05,
                               ),
                             ),
@@ -87,15 +88,15 @@ class AboutPopover extends StatelessWidget {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                               decoration: BoxDecoration(
-                                color: McastColors.deepOcean,
+                                color: p.deepOcean,
                                 borderRadius: BorderRadius.circular(2),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'v${McastMeta.version}',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                                  color: p.onAction,
                                   fontFamily: 'monospace',
                                 ),
                               ),
@@ -109,13 +110,13 @@ class AboutPopover extends StatelessWidget {
                   TactilePress(
                     scale: 0.96,
                     onTap: onOpenReleases,
-                    child: const ChamferPanel(
+                    child: ChamferPanel(
                       height: 42,
                       cut: 9,
-                      fillColor: McastColors.deepOcean,
-                      borderColor: McastColors.ink,
+                      fillColor: p.deepOcean,
+                      borderColor: p.buttonBorderStrong,
                       borderWidth: 1.1,
-                      spliceColor: McastColors.signalBlue,
+                      spliceColor: p.signalBlue,
                       spliceWidth: 22,
                       child: Text(
                         '前往发布页',
@@ -123,7 +124,7 @@ class AboutPopover extends StatelessWidget {
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.6,
-                          color: Colors.white,
+                          color: p.onAction,
                         ),
                       ),
                     ),
@@ -152,6 +153,7 @@ class _CloseBtnState extends State<_CloseBtn> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -165,14 +167,14 @@ class _CloseBtnState extends State<_CloseBtn> {
           height: 24,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: _hover ? McastColors.surfaceHover : McastColors.surface,
+            color: _hover ? p.surfaceHover : p.surface,
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
-              color: _hover ? McastColors.borderStrong : McastColors.surface,
+              color: _hover ? p.borderStrong : p.surface,
               width: 1,
             ),
           ),
-          child: const IconParkIcon('close', size: 12, color: McastColors.ink),
+          child: IconParkIcon('close', size: 12, color: p.ink),
         ),
       ),
     );
