@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
@@ -191,21 +192,14 @@ class _PhoneFrameState extends State<PhoneFrame> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: showChips
-                        ? SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                if (s.channelLabel.isNotEmpty) ...[
-                                  _TopChip(s.channelLabel),
-                                  const SizedBox(width: 5),
-                                ],
-                                if (s.streaming) ...[
-                                  _TopChip('${s.mbps.toStringAsFixed(1)} Mbps'),
-                                  const SizedBox(width: 5),
-                                  _TopChip('${s.fps.round()} fps · ${s.rttMs.toStringAsFixed(0)} ms'),
-                                ],
+                        ? _TelemetryTicker(
+                            chips: [
+                              if (s.channelLabel.isNotEmpty) _TopChip(s.channelLabel),
+                              if (s.streaming) ...[
+                                _TopChip('${s.mbps.toStringAsFixed(1)} Mbps'),
+                                _TopChip('${s.fps.round()} fps · ${s.rttMs.toStringAsFixed(0)} ms'),
                               ],
-                            ),
+                            ],
                           )
                         : const SizedBox.shrink(),
                   ),
@@ -342,6 +336,114 @@ class _PhoneFrameState extends State<PhoneFrame> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TelemetryTicker extends StatefulWidget {
+  const _TelemetryTicker({required this.chips});
+
+  final List<Widget> chips;
+
+  @override
+  State<_TelemetryTicker> createState() => _TelemetryTickerState();
+}
+
+class _TelemetryTickerState extends State<_TelemetryTicker>
+    with SingleTickerProviderStateMixin {
+  static const double _speedPxPerSec = 28.0;
+  static const double _dwellSec = 1.4;
+
+  final ScrollController _scroll = ScrollController();
+  late final Ticker _ticker;
+  Duration? _lastElapsed;
+  bool _hovered = false;
+  bool _forward = true;
+  double _dwellLeft = _dwellSec;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_onTick)..start();
+  }
+
+  void _onTick(Duration elapsed) {
+    final prev = _lastElapsed;
+    _lastElapsed = elapsed;
+    if (prev == null || _hovered || !_scroll.hasClients) return;
+
+    final maxExt = _scroll.position.maxScrollExtent;
+    if (maxExt <= 1.0) {
+      if (_scroll.offset != 0.0) _scroll.jumpTo(0.0);
+      _forward = true;
+      _dwellLeft = _dwellSec;
+      return;
+    }
+
+    final dt = ((elapsed - prev).inMicroseconds / 1e6).clamp(0.0, 0.1);
+    if (_dwellLeft > 0) {
+      _dwellLeft -= dt;
+      return;
+    }
+
+    final delta = _speedPxPerSec * dt * (_forward ? 1.0 : -1.0);
+    final next = (_scroll.offset + delta).clamp(0.0, maxExt);
+    _scroll.jumpTo(next);
+    if (_forward && next >= maxExt - 0.1) {
+      _forward = false;
+      _dwellLeft = _dwellSec;
+    } else if (!_forward && next <= 0.1) {
+      _forward = true;
+      _dwellLeft = _dwellSec;
+    }
+  }
+
+  void _onWheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_scroll.hasClients) return;
+    final maxExt = _scroll.position.maxScrollExtent;
+    if (maxExt <= 0) return;
+    final delta = event.scrollDelta.dx.abs() > event.scrollDelta.dy.abs()
+        ? event.scrollDelta.dx
+        : event.scrollDelta.dy;
+    _scroll.jumpTo((_scroll.offset + delta).clamp(0.0, maxExt));
+    _dwellLeft = _dwellSec;
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.chips.isEmpty) return const SizedBox.shrink();
+    return ClipRect(
+      child: Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: MouseRegion(
+          onEnter: (_) => _hovered = true,
+          onExit: (_) => _hovered = false,
+          child: Listener(
+            onPointerSignal: _onWheel,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (int i = 0; i < widget.chips.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 5),
+                    widget.chips[i],
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
