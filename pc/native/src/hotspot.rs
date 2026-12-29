@@ -2,7 +2,6 @@
 
 use std::time::{Duration, Instant};
 
-use mcast_core::mode;
 use windows::Devices::WiFiDirect::{
     WiFiDirectAdvertisementListenStateDiscoverability, WiFiDirectAdvertisementPublisher,
     WiFiDirectAdvertisementPublisherStatus,
@@ -17,7 +16,7 @@ use windows_future::AsyncStatus;
 
 use crate::lan;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HotspotInfo {
     pub active: bool,
     pub ssid: String,
@@ -61,11 +60,50 @@ impl HotspotManager {
     }
 
     pub fn current_ip(&self) -> String {
-        lan::display_ips(mode::HOTSPOT)
-            .into_iter()
-            .find(|ip| ip == "192.168.137.1")
-            .or_else(|| lan::display_ips(mode::HOTSPOT).into_iter().next())
-            .unwrap_or_else(|| "192.168.137.1".into())
+        lan::hotspot_iface_ip().unwrap_or_else(|| "192.168.137.1".into())
+    }
+
+    pub fn sync_state(&mut self) -> Option<HotspotInfo> {
+        if let Backend::LegacySoftAp { .. } = self.backend {
+            let ip = self.current_ip();
+            if self.info.ip != ip {
+                self.info.ip = ip;
+                return Some(self.info.clone());
+            }
+            return None;
+        }
+        let prev_started_by_us = match &self.backend {
+            Backend::Tethering { started_by_us, .. } => *started_by_us,
+            _ => false,
+        };
+        if let Ok(profile) = NetworkInformation::GetInternetConnectionProfile() {
+            if let Ok(mgr) = NetworkOperatorTetheringManager::CreateFromConnectionProfile(&profile) {
+                if mgr.TetheringOperationalState().is_ok_and(|s| s == TetheringOperationalState::On) {
+                    let (ssid, pass) = read_tethering_config(&mgr);
+                    let ip = self.current_ip();
+                    let next = HotspotInfo {
+                        active: true,
+                        ssid,
+                        pass,
+                        ip,
+                        error: String::new(),
+                    };
+                    let changed = self.info != next;
+                    self.info = next;
+                    self.backend = Backend::Tethering {
+                        manager: mgr,
+                        started_by_us: prev_started_by_us,
+                    };
+                    return changed.then(|| self.info.clone());
+                }
+            }
+        }
+        if self.info.active {
+            self.backend = Backend::None;
+            self.info = HotspotInfo::default();
+            return Some(self.info.clone());
+        }
+        None
     }
 
     pub fn probe_existing(&mut self) -> HotspotInfo {
@@ -304,19 +342,10 @@ fn try_start_legacy_softap() -> Result<(WiFiDirectAdvertisementPublisher, String
 fn wait_for_hotspot_ip(timeout: Duration) -> String {
     let t = Instant::now();
     while t.elapsed() < timeout {
-        let ips = lan::display_ips(mode::HOTSPOT);
-        if let Some(ip) = ips.iter().find(|ip| ip.as_str() == "192.168.137.1") {
-            return ip.clone();
-        }
-        if let Some(ip) = ips.first() {
-            if ip.starts_with("192.168.137.") {
-                return ip.clone();
-            }
+        if let Some(ip) = lan::hotspot_iface_ip() {
+            return ip;
         }
         std::thread::sleep(Duration::from_millis(150));
     }
-    lan::display_ips(mode::HOTSPOT)
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| "192.168.137.1".into())
+    lan::hotspot_iface_ip().unwrap_or_else(|| "192.168.137.1".into())
 }

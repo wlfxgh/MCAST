@@ -3,7 +3,7 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, Instant};
 
-use mcast_core::{DISCOVERY_PORT, LanPacket, PORT, mode};
+use mcast_core::{DISCOVERY_PORT, LanPacket, PORT, PairId, discovery, mode};
 use windows::Win32::Foundation::ERROR_BUFFER_OVERFLOW;
 use windows::Win32::NetworkManagement::IpHelper::{
     GAA_FLAG_INCLUDE_GATEWAYS, GetAdaptersAddresses, IF_TYPE_IEEE80211, IP_ADAPTER_ADDRESSES_LH,
@@ -219,6 +219,19 @@ fn dedup_keep_order(items: Vec<String>) -> Vec<String> {
     out
 }
 
+pub fn find_hotspot_ip(nics: &[LocalNic]) -> Option<String> {
+    let mut cands: Vec<&LocalNic> = nics
+        .iter()
+        .filter(|n| n.is_hotspot_iface && !n.is_virtual)
+        .collect();
+    cands.sort_by_key(|n| (n.ip != Ipv4Addr::new(192, 168, 137, 1), n.ip.octets()));
+    cands.first().map(|n| n.ip.to_string())
+}
+
+pub fn hotspot_iface_ip() -> Option<String> {
+    find_hotspot_ip(&list_nics())
+}
+
 pub fn display_ips(transport_mode: u8) -> Vec<String> {
     rank_display_ips(&list_nics(), transport_mode)
 }
@@ -249,6 +262,7 @@ pub struct LanListener {
     sock: UdpSocket,
     name: String,
     last_announce: Option<Instant>,
+    pending_resps: Vec<(Instant, SocketAddr, Vec<u8>)>,
     buf: [u8; 512],
 }
 
@@ -265,6 +279,7 @@ impl LanListener {
             sock,
             name: computer_name(),
             last_announce: None,
+            pending_resps: Vec::new(),
             buf: [0u8; 512],
         })
     }
@@ -274,7 +289,31 @@ impl LanListener {
         self.sock.local_addr()
     }
 
-    pub fn poll_once(&mut self, expected_mode: u8, announce_gw: bool) -> Option<LanPeer> {
+    fn flush_pending(&mut self) {
+        if self.pending_resps.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        let mut i = 0;
+        while i < self.pending_resps.len() {
+            if now >= self.pending_resps[i].0 {
+                let (_, to, pkt) = self.pending_resps.swap_remove(i);
+                let _ = self.sock.send_to(&pkt, to);
+            } else {
+                i += 1;
+            }
+        }
+        let timeout = if self.pending_resps.is_empty() {
+            Duration::from_millis(150)
+        } else {
+            Duration::from_millis(25)
+        };
+        let _ = self.sock.set_read_timeout(Some(timeout));
+    }
+
+    pub fn poll_once(&mut self, expected_mode: u8, announce_gw: bool, trusted: &[PairId]) -> Option<LanPeer> {
+        self.flush_pending();
+
         if expected_mode == mode::HOTSPOT
             && announce_gw
             && self.last_announce.is_none_or(|t| t.elapsed() >= Duration::from_millis(1000))
@@ -292,6 +331,7 @@ impl LanListener {
         }
 
         let Ok((n, from)) = self.sock.recv_from(&mut self.buf) else {
+            self.flush_pending();
             return None;
         };
         let pkt = LanPacket::decode(&self.buf[..n])?;
@@ -305,7 +345,13 @@ impl LanListener {
                     name: self.name.clone(),
                 }
                 .encode();
-                let _ = self.sock.send_to(&resp, from);
+                let is_trusted = !trusted.is_empty() && discovery::match_ble_hint(&hint, trusted).is_some();
+                if is_trusted {
+                    let _ = self.sock.send_to(&resp, from);
+                } else {
+                    self.pending_resps.push((Instant::now() + Duration::from_millis(60), from, resp));
+                    let _ = self.sock.set_read_timeout(Some(Duration::from_millis(25)));
+                }
                 None
             }
             LanPacket::ConnectReq { mode: m, hint, port, name } if m == expected_mode => {
@@ -359,6 +405,13 @@ mod tests {
 
         assert_eq!(rank_display_ips(&nics, mode::LAN), vec!["192.168.0.103"]);
         assert_eq!(rank_display_ips(&nics, mode::HOTSPOT), vec!["192.168.137.1", "192.168.0.103"]);
+        assert_eq!(find_hotspot_ip(&nics), Some("192.168.137.1".into()));
+
+        // Without an active hotspot adapter, find_hotspot_ip must NOT fall back to WLAN IP.
+        let lan_only = vec![
+            nic([192, 168, 0, 103], Some([192, 168, 0, 1]), "WLAN", "Intel(R) Wi-Fi 6E AX211", true),
+        ];
+        assert_eq!(find_hotspot_ip(&lan_only), None);
     }
 
     #[test]
@@ -368,13 +421,39 @@ mod tests {
         let client = UdpSocket::bind("127.0.0.1:0").unwrap();
         client.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
 
-        let hint = [1, 2, 3, 4, 5, 6];
-        let req = LanPacket::DiscoverReq { mode: mode::LAN, hint, name: "TestPhone".into() }.encode();
+        let pid: PairId = [42u8; 32];
+        let trusted_hint = discovery::make_ble_payload(Some(&pid));
+        let req = LanPacket::DiscoverReq { mode: mode::LAN, hint: trusted_hint, name: "TestPhone".into() }.encode();
         client.send_to(&req, addr).unwrap();
-        assert!(listener.poll_once(mode::LAN, false).is_none());
+        assert!(listener.poll_once(mode::LAN, false, &[pid]).is_none());
 
+        // Trusted device receives immediate reply without waiting for delayed queue.
         let mut buf = [0u8; 256];
+        let t_trusted = Instant::now();
         let (n, _) = client.recv_from(&mut buf).unwrap();
+        assert!(t_trusted.elapsed() < Duration::from_millis(45));
+        match LanPacket::decode(&buf[..n]).unwrap() {
+            LanPacket::DiscoverResp { mode: m, nonce, port, .. } => {
+                assert_eq!(m, mode::LAN);
+                assert_eq!(nonce, &trusted_hint[..4]);
+                assert_eq!(port, PORT);
+            }
+            other => panic!("unexpected packet: {other:?}"),
+        }
+
+        // Untrusted device receives reply after delayed window (~60 ms).
+        let untrusted_hint = [1, 2, 3, 4, 5, 6];
+        let ureq = LanPacket::DiscoverReq { mode: mode::LAN, hint: untrusted_hint, name: "GuestPhone".into() }.encode();
+        client.send_to(&ureq, addr).unwrap();
+        let t_untrusted = Instant::now();
+        assert!(listener.poll_once(mode::LAN, false, &[pid]).is_none());
+        assert!(client.set_read_timeout(Some(Duration::from_millis(20))).is_ok());
+        assert!(client.recv_from(&mut buf).is_err());
+        std::thread::sleep(Duration::from_millis(65));
+        assert!(listener.poll_once(mode::LAN, false, &[pid]).is_none());
+        client.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+        let (n, _) = client.recv_from(&mut buf).unwrap();
+        assert!(t_untrusted.elapsed() >= Duration::from_millis(55));
         match LanPacket::decode(&buf[..n]).unwrap() {
             LanPacket::DiscoverResp { mode: m, nonce, port, .. } => {
                 assert_eq!(m, mode::LAN);
@@ -385,13 +464,13 @@ mod tests {
         }
 
         // Wrong mode must be ignored.
-        let wrong = LanPacket::ConnectReq { mode: mode::HOTSPOT, hint, port: PORT, name: "TestPhone".into() }.encode();
+        let wrong = LanPacket::ConnectReq { mode: mode::HOTSPOT, hint: untrusted_hint, port: PORT, name: "TestPhone".into() }.encode();
         client.send_to(&wrong, addr).unwrap();
-        assert!(listener.poll_once(mode::LAN, false).is_none());
+        assert!(listener.poll_once(mode::LAN, false, &[pid]).is_none());
 
-        let creq = LanPacket::ConnectReq { mode: mode::LAN, hint, port: PORT, name: "TestPhone".into() }.encode();
+        let creq = LanPacket::ConnectReq { mode: mode::LAN, hint: untrusted_hint, port: PORT, name: "TestPhone".into() }.encode();
         client.send_to(&creq, addr).unwrap();
-        let peer = listener.poll_once(mode::LAN, false).expect("should accept matching connect req");
+        let peer = listener.poll_once(mode::LAN, false, &[pid]).expect("should accept matching connect req");
         assert_eq!(peer.remote_ip, IpAddr::V4(Ipv4Addr::LOCALHOST));
         assert_eq!(peer.name, "TestPhone");
 

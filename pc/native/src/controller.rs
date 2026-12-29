@@ -980,6 +980,7 @@ fn connect_lan(
     stop: &AtomicBool,
     cancel: &AtomicBool,
     transport_mode: u8,
+    trusted: &[PairId],
     listener: &mut Option<lan::LanListener>,
     hotspot_mgr: &mut hotspot::HotspotManager,
     hotspot_req: &AtomicU8,
@@ -997,6 +998,11 @@ fn connect_lan(
         process_hotspot_req(state, hotspot_mgr, hotspot_req);
         if last_refresh.elapsed() >= Duration::from_secs(2) {
             last_refresh = Instant::now();
+            if transport_mode == mode::HOTSPOT {
+                if let Some(info) = hotspot_mgr.sync_state() {
+                    apply_hotspot_info(state, &info);
+                }
+            }
             refresh_local_ips(state, transport_mode, hotspot_mgr);
         }
         if listener.is_none() && last_bind_try.elapsed() >= Duration::from_secs(2) {
@@ -1013,7 +1019,7 @@ fn connect_lan(
         }
         if let Some(l) = listener.as_mut() {
             let announce_gw = transport_mode == mode::HOTSPOT && !hotspot_mgr.is_active();
-            if let Some(peer) = l.poll_once(transport_mode, announce_gw) {
+            if let Some(peer) = l.poll_once(transport_mode, announce_gw, trusted) {
                 update_status(state, "linking", &format!("发现手机 {}\n正在建立连接", peer.name), None);
                 return Some(ActiveLink::Network {
                     remote: peer.remote_ip,
@@ -1172,11 +1178,13 @@ fn session_worker(
             }
         } else {
             switched = None;
+            let trusted_ids: Vec<PairId> = trusted.iter().map(|t| t.pair_id).collect();
             match connect_lan(
                 &state,
                 &stop,
                 &mode_cancel,
                 cur_mode,
+                &trusted_ids,
                 &mut lan_listener,
                 &mut hotspot_mgr,
                 &hotspot_req,
