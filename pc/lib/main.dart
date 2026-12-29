@@ -96,10 +96,13 @@ class _PcShellPageState extends State<PcShellPage> {
 
   void _onSnapshot(McastSnapshot next) {
     final prevPin = _snap.alwaysOnTop;
-    final enteringLive = next.streaming &&
-        next.videoW > 0 &&
-        next.videoH > 0 &&
-        (!_wasStreaming || next.videoW != _lastVideoW || next.videoH != _lastVideoH);
+    final hasValidSize = next.videoW > 0 && next.videoH > 0;
+    final aspectChanged = _wasStreaming &&
+        hasValidSize &&
+        _lastVideoW > 0 &&
+        _lastVideoH > 0 &&
+        ((next.videoW / next.videoH) - (_lastVideoW / _lastVideoH)).abs() > 0.02;
+    final enteringLive = next.streaming && hasValidSize && (!_wasStreaming || aspectChanged);
     final leavingLive = _wasStreaming && !next.streaming;
 
     _wasStreaming = next.streaming;
@@ -112,6 +115,9 @@ class _PcShellPageState extends State<PcShellPage> {
       _lastVideoW = next.videoW;
       _lastVideoH = next.videoH;
       _recalcLiveFrameSize(next.videoW, next.videoH);
+    } else if (next.streaming && hasValidSize) {
+      _lastVideoW = next.videoW;
+      _lastVideoH = next.videoH;
     } else if (leavingLive) {
       _lastVideoW = 0;
       _lastVideoH = 0;
@@ -133,7 +139,7 @@ class _PcShellPageState extends State<PcShellPage> {
     final chromeH = PhoneFrame.headerHeight + PhoneFrame.navBarHeight;
     final maxCanvasH = (_workH * 0.86) - chromeH;
     final maxCanvasW = (_workW * 0.80) - _toolbarGap - FloatingToolbar.width;
-    final scale = math.min(math.min(maxCanvasW / vw, maxCanvasH / vh), 1.0);
+    final scale = math.min(math.min(maxCanvasW / vw, maxCanvasH / vh), 2.5);
     final cw = (vw * scale).roundToDouble().clamp(300.0, maxCanvasW);
     final ch = (vh * scale).roundToDouble().clamp(240.0, maxCanvasH);
 
@@ -230,6 +236,7 @@ class _PcShellPageState extends State<PcShellPage> {
           onClose: () => _togglePanel(_SidePanel.settings),
           onToggleOption: (bit) => _bridge?.toggleOption(bit),
           onToggleSwapNavKeys: () => _bridge?.setSwapNavKeys(!_snap.swapNavKeys),
+          onSetResolution: (r) => _bridge?.setResolution(r),
           onPullClipboard: () => _bridge?.pullClipboard(),
           onSwitchChannel: (m) => _bridge?.switchChannel(m),
           onUnpairPeer: (pid) => _bridge?.unpairPeer(pid),

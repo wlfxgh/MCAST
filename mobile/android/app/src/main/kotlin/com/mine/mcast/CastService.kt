@@ -85,6 +85,7 @@ class CastService : Service() {
     private var freq = 0
     private var owner = false
     private var options = 127
+    @Volatile private var maxShortSide = 0
     private var switchTo = 0
     private var currentPairId: ByteArray? = null
 
@@ -112,7 +113,7 @@ class CastService : Service() {
                         .getMediaProjection(intent.getIntExtra("code", 0), it)
                 }
                 if (mp != null && state == READY) {
-                    val cap = Capture(this, mp) { main.post { shutdown("投屏已结束") } }
+                    val cap = Capture(this, mp, maxShortSide) { main.post { shutdown("投屏已结束") } }
                     capture = cap
                     cap.start()
                     if (hasAudio) {
@@ -241,6 +242,11 @@ class CastService : Service() {
                             set(if (capture == null) LINKING else CASTING, "正在切换信道")
                         }
                         14 -> Clip.instance?.copied(0)
+                        15 -> if (b.size >= 3) {
+                            val cap = ((b[1].toInt() and 0xff) shl 8) or (b[2].toInt() and 0xff)
+                            maxShortSide = cap
+                            capture?.setMaxShortSide(cap)
+                        }
                         else -> if ((options and Core.OPT_CONTROL) != 0) {
                             ControlService.instance?.handle(b)
                         }

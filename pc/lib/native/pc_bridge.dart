@@ -24,6 +24,8 @@ typedef _ToggleOptC = Void Function(Pointer<Void>, Uint32);
 typedef _ToggleOptD = void Function(Pointer<Void>, int);
 typedef _SetBoolC = Void Function(Pointer<Void>, Bool);
 typedef _SetBoolD = void Function(Pointer<Void>, bool);
+typedef _SetU16C = Void Function(Pointer<Void>, Uint16);
+typedef _SetU16D = void Function(Pointer<Void>, int);
 typedef _SwitchChC = Void Function(Pointer<Void>, Uint8);
 typedef _SwitchChD = void Function(Pointer<Void>, int);
 typedef _VoidOpC = Void Function(Pointer<Void>);
@@ -45,6 +47,7 @@ class PcBridge {
         _toggleOption = lib.lookupFunction<_ToggleOptC, _ToggleOptD>('mcast_pc_toggle_option'),
         _setAlwaysOnTop = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_always_on_top'),
         _setSwapNavKeys = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_swap_nav_keys'),
+        _setResolution = lib.lookupFunction<_SetU16C, _SetU16D>('mcast_pc_set_resolution'),
         _switchChannel = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_switch_channel'),
         _dismissNotice = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_dismiss_notice'),
         _pullClipboard = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_pull_clipboard'),
@@ -80,6 +83,7 @@ class PcBridge {
   final _ToggleOptD _toggleOption;
   final _SetBoolD _setAlwaysOnTop;
   final _SetBoolD _setSwapNavKeys;
+  final _SetU16D _setResolution;
   final _SwitchChD _switchChannel;
   final _VoidOpD _dismissNotice;
   final _VoidOpD _pullClipboard;
@@ -145,6 +149,10 @@ class PcBridge {
 
   void setSwapNavKeys(bool on) {
     if (!_disposed) _setSwapNavKeys(_ptr, on);
+  }
+
+  void setResolution(int maxShort) {
+    if (!_disposed) _setResolution(_ptr, maxShort);
   }
 
   void switchChannel(int mode) {

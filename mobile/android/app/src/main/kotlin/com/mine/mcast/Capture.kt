@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class Capture(
     context: Context,
     private val projection: MediaProjection,
+    initialMaxShort: Int = 0,
     private val onStop: () -> Unit,
 ) : MediaProjection.Callback(), DisplayManager.DisplayListener {
     companion object {
@@ -41,6 +42,7 @@ internal class Capture(
     private var srcW = 0
     private var srcH = 0
     private var dpi = 0
+    private var maxShort = initialMaxShort
     private var fps = FPS
     private var over = 0
     private var fpsAt = 0L
@@ -105,6 +107,19 @@ internal class Capture(
         h.post { enc?.requestKey() }
     }
 
+    fun setMaxShortSide(cap: Int) {
+        h.post {
+            if (cap == maxShort) return@post
+            maxShort = cap
+            val w = srcW
+            val hh = srcH
+            if (w > 0 && hh > 0) {
+                srcW = 0
+                resize(w, hh, dpi)
+            }
+        }
+    }
+
     fun setRate(permille: Int) {
         val before = rate
         rate = permille
@@ -163,7 +178,7 @@ internal class Capture(
         try {
             vd?.setSurface(null)
             enc?.close()
-            val newEnc = Encoder.open(w, hh, fps, rate, streaming)
+            val newEnc = Encoder.open(w, hh, fps, rate, maxShort, streaming)
             enc = newEnc
             Core.baseBitrate(newEnc.base)
             if (rate != 1000) newEnc.setRate(rate)
@@ -212,14 +227,14 @@ internal class Capture(
         private val streaming: AtomicBoolean,
     ) {
         companion object {
-            fun open(sw: Int, sh: Int, fps: Int, rate: Int, streaming: AtomicBoolean): Encoder {
+            fun open(sw: Int, sh: Int, fps: Int, rate: Int, maxShort: Int, streaming: AtomicBoolean): Encoder {
                 var last: Exception? = null
                 for (info in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
                     if (!info.isEncoder || !info.isHardwareAccelerated) continue
                     if (info.supportedTypes.none { it.equals(MIME, ignoreCase = true) }) continue
                     val caps = info.getCapabilitiesForType(MIME)
                     val v = caps.videoCapabilities
-                    val size = chooseSize(v, sw, sh) ?: continue
+                    val size = chooseSize(v, sw, sh, maxShort) ?: continue
                     for (extra in booleanArrayOf(true, false)) {
                         var c: MediaCodec? = null
                         try {
@@ -243,10 +258,11 @@ internal class Capture(
                 throw last ?: IllegalStateException("no hardware H.264 encoder")
             }
 
-            private fun chooseSize(v: MediaCodecInfo.VideoCapabilities, sw: Int, sh: Int): IntArray? {
+            private fun chooseSize(v: MediaCodecInfo.VideoCapabilities, sw: Int, sh: Int, maxShort: Int): IntArray? {
                 val aw = maxOf(2, v.widthAlignment)
                 val ah = maxOf(2, v.heightAlignment)
-                var s = 1.0
+                val shortSide = minOf(sw, sh)
+                var s = if (maxShort > 0 && shortSide > maxShort) maxShort.toDouble() / shortSide else 1.0
                 while (s >= 0.3) {
                     val w = (Math.round(sw * s).toInt() / aw) * aw
                     val h = (Math.round(sh * s).toInt() / ah) * ah
@@ -262,7 +278,7 @@ internal class Capture(
                 val f = MediaFormat.createVideoFormat(MIME, w, h)
                 f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 val px = w.toDouble() * h / (1368.0 * 3192.0)
-                val bitrate = caps.videoCapabilities.bitrateRange.clamp((16_000_000 * px).toInt())
+                val bitrate = caps.videoCapabilities.bitrateRange.clamp(maxOf(2_000_000, (16_000_000 * px).toInt()))
                 f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
                 f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
                 f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 30)

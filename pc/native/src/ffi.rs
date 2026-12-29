@@ -127,6 +127,15 @@ pub unsafe extern "C" fn mcast_pc_set_swap_nav_keys(ptr: *mut PcController, on: 
 /// # Safety
 /// `ptr` must be valid.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_set_resolution(ptr: *mut PcController, max_short: u16) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.set_resolution(max_short);
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn mcast_pc_switch_channel(ptr: *mut PcController, mode: u8) {
     if let Some(c) = unsafe { ptr.as_ref() } {
         c.request_channel_switch(mode);

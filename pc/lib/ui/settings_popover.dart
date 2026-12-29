@@ -9,13 +9,21 @@ class SettingsPopover extends StatelessWidget {
     required this.onClose,
     required this.onToggleOption,
     required this.onToggleSwapNavKeys,
+    required this.onSetResolution,
     required this.onPullClipboard,
     required this.onSwitchChannel,
     required this.onUnpairPeer,
   });
 
   static const double width = 264.0;
-  static const double height = 480.0;
+  static const double height = 536.0;
+
+  static const List<({int value, String label})> _resolutions = [
+    (value: 0, label: '原画'),
+    (value: 1080, label: '1080p'),
+    (value: 720, label: '720p'),
+    (value: 540, label: '540p'),
+  ];
 
   static const List<({int bit, String label})> _compactOptions = [
     (bit: McastOpt.control, label: '鼠标键盘操控'),
@@ -31,6 +39,7 @@ class SettingsPopover extends StatelessWidget {
   final VoidCallback onClose;
   final ValueChanged<int> onToggleOption;
   final VoidCallback onToggleSwapNavKeys;
+  final ValueChanged<int> onSetResolution;
   final VoidCallback onPullClipboard;
   final ValueChanged<int> onSwitchChannel;
   final ValueChanged<String> onUnpairPeer;
@@ -94,6 +103,36 @@ class SettingsPopover extends StatelessWidget {
                     label: '调换返回与多任务键',
                     enabled: snapshot.swapNavKeys,
                     onTap: onToggleSwapNavKeys,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(width: 6, height: 3, color: McastColors.deepOcean),
+                      const SizedBox(width: 6),
+                      const Text(
+                        '投屏分辨率',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: McastColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      for (int i = 0; i < _resolutions.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 5),
+                        Expanded(
+                          child: _ResolutionChip(
+                            label: _resolutions[i].label,
+                            selected: snapshot.resolution == _resolutions[i].value,
+                            onTap: () => onSetResolution(_resolutions[i].value),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 14),
                   Row(
@@ -283,6 +322,62 @@ class _OptionRowState extends State<_OptionRow> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ResolutionChip extends StatefulWidget {
+  const _ResolutionChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_ResolutionChip> createState() => _ResolutionChipState();
+}
+
+class _ResolutionChipState extends State<_ResolutionChip> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = widget.selected
+        ? McastColors.deepOcean
+        : (_hover ? McastColors.surfaceHover : McastColors.bg);
+    final fg = widget.selected ? Colors.white : McastColors.ink;
+    final border = widget.selected ? McastColors.ink : McastColors.borderStrong;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      cursor: SystemMouseCursors.click,
+      child: TactilePress(
+        scale: 0.94,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(McastRadius.sm),
+            border: Border.all(color: border, width: 1),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
           ),
         ),
       ),

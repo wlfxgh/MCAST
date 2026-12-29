@@ -21,11 +21,25 @@ pub struct Settings {
     pub options: u32,
     pub always_on_top: bool,
     pub swap_nav_keys: bool,
+    /// Target max short-edge resolution (`0` = native, `1080`, `720`, `540`).
+    pub resolution: u16,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { options: opt::DEFAULT, always_on_top: false, swap_nav_keys: false }
+        Settings {
+            options: opt::DEFAULT,
+            always_on_top: false,
+            swap_nav_keys: false,
+            resolution: 0,
+        }
+    }
+}
+
+pub fn normalize_resolution(v: u16) -> u16 {
+    match v {
+        540 | 720 | 1080 => v,
+        _ => 0,
     }
 }
 
@@ -43,6 +57,8 @@ pub fn parse(text: &str) -> Settings {
             s.always_on_top = on;
         } else if key == "swap_nav_keys" {
             s.swap_nav_keys = on;
+        } else if key == "resolution" {
+            s.resolution = normalize_resolution(v.trim().parse::<u16>().unwrap_or(0));
         } else if let Some((bit, _, _)) = ITEMS.iter().find(|i| i.1 == key) {
             if on {
                 s.options |= *bit;
@@ -58,6 +74,7 @@ pub fn format(s: &Settings) -> String {
     let mut out: String = ITEMS.iter().map(|(bit, k, _)| format!("{k}={}\n", (s.options & bit != 0) as u8)).collect();
     out.push_str(&format!("always_on_top={}\n", s.always_on_top as u8));
     out.push_str(&format!("swap_nav_keys={}\n", s.swap_nav_keys as u8));
+    out.push_str(&format!("resolution={}\n", normalize_resolution(s.resolution)));
     out
 }
 
@@ -79,9 +96,12 @@ mod tests {
             options: opt::DEFAULT & !opt::AUDIO & !opt::BLUETOOTH,
             always_on_top: true,
             swap_nav_keys: true,
+            resolution: 720,
         };
         let text = format(&s);
         assert_eq!(parse(&text), s);
         assert_eq!(parse(""), Settings::default());
+        assert_eq!(normalize_resolution(999), 0);
+        assert_eq!(normalize_resolution(1080), 1080);
     }
 }

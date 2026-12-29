@@ -36,6 +36,8 @@ pub mod ctl {
     pub const EDIT: u8 = 13;
     /// PC to phone: pull the current phone clipboard text.
     pub const CLIP_PULL: u8 = 14;
+    /// PC to phone: `[max_short_side u16 BE]` (`0` = native resolution).
+    pub const RESOLUTION: u8 = 15;
 
     pub const PHONE_OWNER: u8 = 1;
     pub const PC_OWNER: u8 = 2;
@@ -85,6 +87,13 @@ pub mod ctl {
     pub fn edit(a: u8) -> Vec<u8> {
         vec![EDIT, a]
     }
+
+    pub fn resolution(max_short: u16) -> Vec<u8> {
+        let mut m = Vec::with_capacity(3);
+        m.push(RESOLUTION);
+        m.extend_from_slice(&max_short.to_be_bytes());
+        m
+    }
 }
 
 pub(crate) fn u16at(b: &[u8], i: usize) -> u16 {
@@ -126,6 +135,7 @@ mod tests {
         assert_eq!(ctl::edit(ctl::PASTE), vec![ctl::EDIT, ctl::PASTE]);
         assert_eq!(ctl::key(66), vec![ctl::KEY, 0, 66]);
         assert_eq!(ctl::text("hi"), vec![ctl::TEXT, b'h', b'i']);
+        assert_eq!(ctl::resolution(720), vec![ctl::RESOLUTION, 0x02, 0xD0]);
     }
 
     #[test]

@@ -15,6 +15,7 @@ void main() {
       "options": 127,
       "alwaysOnTop": true,
       "swapNavKeys": true,
+      "resolution": 720,
       "linkFreq": 5180,
       "linkOwner": "pc",
       "channelTarget": 1,
@@ -42,6 +43,8 @@ void main() {
     expect(s.audioEnabled, isTrue);
     expect(s.alwaysOnTop, isTrue);
     expect(s.swapNavKeys, isTrue);
+    expect(s.resolution, 720);
+    expect(s.resolutionLabel, '720p');
     expect(s.linkFreq, 5180);
     expect(s.bandLabel, '5G');
     expect(s.wifiChannel, 36);
@@ -67,6 +70,7 @@ void main() {
     expect(McastCtl.key(66), [6, 0, 66]);
     expect(McastCtl.text('ok'), [5, 0x6F, 0x6B]);
     expect(McastCtl.clipPull(), [14]);
+    expect(McastCtl.resolution(720), [15, 0x02, 0xD0]);
     expect(McastOpt.defaultAll, 127);
   });
 }

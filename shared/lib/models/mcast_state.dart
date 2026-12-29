@@ -47,6 +47,7 @@ class McastCtl {
   static const int moveCode = 7;
   static const int editCode = 13;
   static const int clipPullCode = 14;
+  static const int resolutionCode = 15;
 
   static const int phoneOwner = 1;
   static const int pcOwner = 2;
@@ -86,6 +87,13 @@ class McastCtl {
   static Uint8List action(int code) => Uint8List.fromList([actionCode, code]);
   static Uint8List edit(int code) => Uint8List.fromList([editCode, code]);
   static Uint8List clipPull() => Uint8List.fromList([clipPullCode]);
+
+  static Uint8List resolution(int maxShort) {
+    final data = ByteData(3);
+    data.setUint8(0, resolutionCode);
+    data.setUint16(1, maxShort.clamp(0, 65535), Endian.big);
+    return data.buffer.asUint8List();
+  }
 
   static Uint8List key(int code) {
     final data = ByteData(3);
@@ -129,6 +137,7 @@ class McastSnapshot {
     this.options = McastOpt.defaultAll,
     this.alwaysOnTop = false,
     this.swapNavKeys = false,
+    this.resolution = 0,
     this.linkFreq = 0,
     this.linkOwner = '',
     this.channelTarget = 0,
@@ -158,6 +167,7 @@ class McastSnapshot {
   final int options;
   final bool alwaysOnTop;
   final bool swapNavKeys;
+  final int resolution;
   final int linkFreq;
   final String linkOwner;
   final int channelTarget;
@@ -197,6 +207,19 @@ class McastSnapshot {
       ? '手机组主'
       : (linkOwner == 'pc' ? '电脑组主' : '—');
 
+  String get resolutionLabel {
+    switch (resolution) {
+      case 1080:
+        return '1080p';
+      case 720:
+        return '720p';
+      case 540:
+        return '540p';
+      default:
+        return '原画';
+    }
+  }
+
   bool isOptionEnabled(int bit) => (options & bit) != 0;
 
   factory McastSnapshot.fromJsonString(String raw) {
@@ -218,6 +241,7 @@ class McastSnapshot {
       options: (json['options'] as num?)?.toInt() ?? McastOpt.defaultAll,
       alwaysOnTop: (json['alwaysOnTop'] as bool?) ?? false,
       swapNavKeys: (json['swapNavKeys'] as bool?) ?? false,
+      resolution: (json['resolution'] as num?)?.toInt() ?? 0,
       linkFreq: (json['linkFreq'] as num?)?.toInt() ?? 0,
       linkOwner: (json['linkOwner'] as String?) ?? '',
       channelTarget: (json['channelTarget'] as num?)?.toInt() ?? 0,

@@ -39,6 +39,7 @@ pub struct PcSnapshot {
     pub options: u32,
     pub always_on_top: bool,
     pub swap_nav_keys: bool,
+    pub resolution: u16,
     pub link_freq: u16,
     pub link_owner: &'static str,
     pub channel_target: u8,
@@ -72,6 +73,7 @@ impl Default for PcSnapshot {
             options: s.options,
             always_on_top: s.always_on_top,
             swap_nav_keys: s.swap_nav_keys,
+            resolution: s.resolution,
             link_freq: 0,
             link_owner: "",
             channel_target: 0,
@@ -123,7 +125,7 @@ impl PcSnapshot {
                 "{{",
                 "\"phase\":{},\"status\":{},\"pairingCode\":{},\"gpuName\":{},",
                 "\"streaming\":{},\"videoW\":{},\"videoH\":{},",
-                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"linkFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
+                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"resolution\":{},\"linkFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
                 "\"fps\":{:.1},\"mbps\":{:.2},\"rttMs\":{:.1},\"lat50Ms\":{:.1},\"lat95Ms\":{:.1},",
                 "\"loss\":{:.1},\"nacks\":{},\"dropped\":{},\"fecRecovered\":{},",
                 "\"audioLost\":{},\"audioRecovered\":{},",
@@ -140,6 +142,7 @@ impl PcSnapshot {
             self.options,
             self.always_on_top,
             self.swap_nav_keys,
+            self.resolution,
             self.link_freq,
             json_escape(self.link_owner),
             self.channel_target,
@@ -351,6 +354,7 @@ impl PcController {
             options: opts,
             always_on_top: st.snap.always_on_top,
             swap_nav_keys: st.snap.swap_nav_keys,
+            resolution: st.snap.resolution,
         });
         if (prev ^ opts) & opt::AUDIO != 0 {
             let _ = self.audio_tx.send(AudioMsg::Enable(opts & opt::AUDIO != 0));
@@ -368,6 +372,7 @@ impl PcController {
             options: st.snap.options,
             always_on_top: on,
             swap_nav_keys: st.snap.swap_nav_keys,
+            resolution: st.snap.resolution,
         });
         st.notify();
     }
@@ -379,8 +384,25 @@ impl PcController {
             options: st.snap.options,
             always_on_top: st.snap.always_on_top,
             swap_nav_keys: on,
+            resolution: st.snap.resolution,
         });
         st.notify();
+    }
+
+    pub fn set_resolution(&self, max_short: u16) {
+        let val = settings::normalize_resolution(max_short);
+        {
+            let mut st = self.state.lock().unwrap();
+            st.snap.resolution = val;
+            settings::save(&Settings {
+                options: st.snap.options,
+                always_on_top: st.snap.always_on_top,
+                swap_nav_keys: st.snap.swap_nav_keys,
+                resolution: val,
+            });
+            st.notify();
+        }
+        self.send_cmd(Command::Control(ctl::resolution(val)));
     }
 
     pub fn request_channel_switch(&self, mode: u8) {
@@ -832,13 +854,14 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                 }
                 Event::Ready { pair_id, .. } => {
                     session_pair_id = Some(pair_id);
-                    let opts = {
+                    let (opts, res) = {
                         let mut st = state.lock().unwrap();
                         st.snap.pair_id_short = identity::hex_short(&pair_id);
-                        st.snap.options
+                        (st.snap.options, st.snap.resolution)
                     };
                     update_status(&state, "probing", "正在检测连接质量", None);
                     session.send(Command::Options(opts));
+                    session.send(Command::Control(ctl::resolution(res)));
                     if opts & opt::CHANNEL != 0 {
                         session.send(Command::Probe(1500));
                     } else {
