@@ -940,6 +940,9 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                 {
                     let mut st = state.lock().unwrap();
                     let enabled = st.snap.options & opt::CHANNEL != 0;
+                    if q.rtt50.is_finite() {
+                        st.snap.rtt_ms = q.rtt50;
+                    }
                     st.snap.channel_target = match (owner, freq) {
                         (_, 0) => 0,
                         (true, _) => ctl::PC_OWNER,
@@ -971,6 +974,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                     st.notify();
                 }
                 update_status(&state, "connected", "已连接\n等待手机画面", None);
+                bench.log("connected", &state.lock().unwrap().snap);
                 session.send(Command::Control(vec![ctl::GO]));
             }
 
