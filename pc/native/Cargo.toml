@@ -38,7 +38,13 @@ windows = { workspace = true, features = [
     "Foundation",
     "Foundation_Collections",
     "Networking",
+    "Networking_Connectivity",
+    "Networking_NetworkOperators",
     "Storage_Streams",
     "Security_Cryptography",
+    "Security_Credentials",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
 ] }
 windows-future.workspace = true

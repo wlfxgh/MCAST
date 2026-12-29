@@ -2,15 +2,15 @@
 
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use mcast_core::{CLIP_MAX, Command, Config, Event, FileUpdate, Frame, PORT, PairId, Role, Session, ctl, discovery, opt};
+use mcast_core::{CLIP_MAX, Command, Config, Event, FileUpdate, Frame, PORT, PairId, Role, Session, ctl, discovery, mode, opt};
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Com::*;
@@ -87,7 +87,7 @@ use crate::audio::{self, AudioMsg};
 use crate::clip::{self, ClipMonitor};
 use crate::render::{self, FrameCallback};
 use crate::settings::{self, Settings};
-use crate::{ble, identity, link};
+use crate::{ble, hotspot, identity, lan, link};
 
 /// Callback invoked whenever `PcSnapshot` changes.
 pub type StateCallback = extern "C" fn(user_data: usize);
@@ -112,6 +112,15 @@ pub struct PcSnapshot {
     pub always_on_top: bool,
     pub swap_nav_keys: bool,
     pub resolution: u16,
+    pub transport_mode: u8,
+    pub local_ips: Vec<String>,
+    pub peer_ip: String,
+    pub hotspot_active: bool,
+    pub hotspot_busy: bool,
+    pub hotspot_ssid: String,
+    pub hotspot_pass: String,
+    pub hotspot_ip: String,
+    pub hotspot_error: String,
     pub link_freq: u16,
     pub phone_sta_freq: u16,
     pub link_owner: &'static str,
@@ -151,6 +160,15 @@ impl Default for PcSnapshot {
             always_on_top: s.always_on_top,
             swap_nav_keys: s.swap_nav_keys,
             resolution: s.resolution,
+            transport_mode: s.transport_mode,
+            local_ips: Vec::new(),
+            peer_ip: String::new(),
+            hotspot_active: false,
+            hotspot_busy: false,
+            hotspot_ssid: String::new(),
+            hotspot_pass: String::new(),
+            hotspot_ip: String::new(),
+            hotspot_error: String::new(),
             link_freq: 0,
             phone_sta_freq: 0,
             link_owner: "",
@@ -202,6 +220,7 @@ impl PcSnapshot {
             None => "null".into(),
         };
         let peers: Vec<String> = self.paired_peers.iter().map(|p| json_escape(p)).collect();
+        let local_ips: Vec<String> = self.local_ips.iter().map(|ip| json_escape(ip)).collect();
         let transfers: Vec<String> = self
             .transfers
             .iter()
@@ -224,7 +243,10 @@ impl PcSnapshot {
                 "{{",
                 "\"phase\":{},\"status\":{},\"pairingCode\":{},\"gpuName\":{},",
                 "\"streaming\":{},\"videoW\":{},\"videoH\":{},",
-                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"resolution\":{},\"linkFreq\":{},\"phoneStaFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
+                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"resolution\":{},",
+                "\"transportMode\":{},\"localIps\":[{}],\"peerIp\":{},",
+                "\"hotspotActive\":{},\"hotspotBusy\":{},\"hotspotSsid\":{},\"hotspotPass\":{},\"hotspotIp\":{},\"hotspotError\":{},",
+                "\"linkFreq\":{},\"phoneStaFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
                 "\"fps\":{:.1},\"frameP95Ms\":{:.1},\"decodeMs\":{:.2},\"mbps\":{:.2},\"rttMs\":{:.1},\"lat50Ms\":{:.1},\"lat95Ms\":{:.1},",
                 "\"loss\":{:.1},\"nacks\":{},\"dropped\":{},\"fecRecovered\":{},",
                 "\"audioLost\":{},\"audioRecovered\":{},",
@@ -242,6 +264,15 @@ impl PcSnapshot {
             self.always_on_top,
             self.swap_nav_keys,
             self.resolution,
+            self.transport_mode,
+            local_ips.join(","),
+            json_escape(&self.peer_ip),
+            self.hotspot_active,
+            self.hotspot_busy,
+            json_escape(&self.hotspot_ssid),
+            json_escape(&self.hotspot_pass),
+            json_escape(&self.hotspot_ip),
+            json_escape(&self.hotspot_error),
             self.link_freq,
             self.phone_sta_freq,
             json_escape(self.link_owner),
@@ -318,6 +349,8 @@ type State = Arc<Mutex<Shared>>;
 pub struct PcController {
     state: State,
     stop: Arc<AtomicBool>,
+    mode_cancel: Arc<AtomicBool>,
+    hotspot_req: Arc<AtomicU8>,
     render_tx: Sender<RenderCmd>,
     audio_tx: Sender<AudioMsg>,
     started: AtomicBool,
@@ -347,6 +380,8 @@ impl PcController {
         PcController {
             state,
             stop: Arc::new(AtomicBool::new(false)),
+            mode_cancel: Arc::new(AtomicBool::new(false)),
+            hotspot_req: Arc::new(AtomicU8::new(0)),
             render_tx: rtx,
             audio_tx: atx,
             started: AtomicBool::new(false),
@@ -404,11 +439,13 @@ impl PcController {
 
         let ss = self.state.clone();
         let stop = self.stop.clone();
+        let mode_cancel = self.mode_cancel.clone();
+        let hotspot_req = self.hotspot_req.clone();
         let rtx = self.render_tx.clone();
         let atx = self.audio_tx.clone();
         let st = std::thread::Builder::new()
             .name("mcast-session-mgr".into())
-            .spawn(move || session_worker(ss, rtx, atx, stop))
+            .spawn(move || session_worker(ss, rtx, atx, stop, mode_cancel, hotspot_req))
             .ok();
         *self.session_thread.lock().unwrap() = st;
     }
@@ -461,6 +498,7 @@ impl PcController {
             always_on_top: st.snap.always_on_top,
             swap_nav_keys: st.snap.swap_nav_keys,
             resolution: st.snap.resolution,
+            transport_mode: st.snap.transport_mode,
         });
         if (prev ^ opts) & opt::AUDIO != 0 {
             let _ = self.audio_tx.send(AudioMsg::Enable(opts & opt::AUDIO != 0));
@@ -479,6 +517,7 @@ impl PcController {
             always_on_top: on,
             swap_nav_keys: st.snap.swap_nav_keys,
             resolution: st.snap.resolution,
+            transport_mode: st.snap.transport_mode,
         });
         st.notify();
     }
@@ -491,6 +530,7 @@ impl PcController {
             always_on_top: st.snap.always_on_top,
             swap_nav_keys: on,
             resolution: st.snap.resolution,
+            transport_mode: st.snap.transport_mode,
         });
         st.notify();
     }
@@ -505,10 +545,44 @@ impl PcController {
                 always_on_top: st.snap.always_on_top,
                 swap_nav_keys: st.snap.swap_nav_keys,
                 resolution: val,
+                transport_mode: st.snap.transport_mode,
             });
             st.notify();
         }
         self.send_cmd(Command::Control(ctl::resolution(val)));
+    }
+
+    pub fn set_transport_mode(&self, next_mode: u8) {
+        let val = settings::normalize_transport_mode(next_mode);
+        let changed = {
+            let mut st = self.state.lock().unwrap();
+            let diff = st.snap.transport_mode != val;
+            st.snap.transport_mode = val;
+            st.snap.notice = None;
+            st.snap.channel_target = 0;
+            settings::save(&Settings {
+                options: st.snap.options,
+                always_on_top: st.snap.always_on_top,
+                swap_nav_keys: st.snap.swap_nav_keys,
+                resolution: st.snap.resolution,
+                transport_mode: val,
+            });
+            st.notify();
+            diff
+        };
+        if changed {
+            self.mode_cancel.store(true, Ordering::Relaxed);
+            self.send_cmd(Command::Stop);
+        }
+    }
+
+    pub fn set_hotspot(&self, on: bool) {
+        let req = if on { 1 } else { 2 };
+        self.hotspot_req.store(req, Ordering::Relaxed);
+        let mut st = self.state.lock().unwrap();
+        st.snap.hotspot_busy = true;
+        st.snap.hotspot_error.clear();
+        st.notify();
     }
 
     pub fn request_channel_switch(&self, mode: u8) {
@@ -734,9 +808,113 @@ impl Quality {
     }
 }
 
+enum ActiveLink {
+    Direct(link::Link),
+    Network { remote: IpAddr, mode: u8 },
+}
+
+impl ActiveLink {
+    fn local(&self) -> IpAddr {
+        match self {
+            ActiveLink::Direct(l) => l.local,
+            ActiveLink::Network { .. } => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        }
+    }
+
+    fn remote(&self) -> IpAddr {
+        match self {
+            ActiveLink::Direct(l) => l.remote,
+            ActiveLink::Network { remote, .. } => *remote,
+        }
+    }
+
+    fn alive(&self) -> bool {
+        match self {
+            ActiveLink::Direct(l) => l.alive(),
+            ActiveLink::Network { .. } => true,
+        }
+    }
+
+    fn is_network(&self) -> bool {
+        matches!(self, ActiveLink::Network { .. })
+    }
+
+    fn network_mode(&self) -> Option<u8> {
+        match self {
+            ActiveLink::Network { mode, .. } => Some(*mode),
+            ActiveLink::Direct(_) => None,
+        }
+    }
+}
+
+fn apply_hotspot_info(state: &State, info: &hotspot::HotspotInfo) {
+    let mut st = state.lock().unwrap();
+    st.snap.hotspot_active = info.active;
+    st.snap.hotspot_busy = false;
+    st.snap.hotspot_ssid = info.ssid.clone();
+    st.snap.hotspot_pass = info.pass.clone();
+    st.snap.hotspot_ip = info.ip.clone();
+    st.snap.hotspot_error = info.error.clone();
+    st.notify();
+}
+
+fn clear_hotspot_state(state: &State) {
+    let mut st = state.lock().unwrap();
+    if st.snap.hotspot_active
+        || st.snap.hotspot_busy
+        || !st.snap.hotspot_ssid.is_empty()
+        || !st.snap.hotspot_pass.is_empty()
+        || !st.snap.hotspot_ip.is_empty()
+        || !st.snap.hotspot_error.is_empty()
+    {
+        st.snap.hotspot_active = false;
+        st.snap.hotspot_busy = false;
+        st.snap.hotspot_ssid.clear();
+        st.snap.hotspot_pass.clear();
+        st.snap.hotspot_ip.clear();
+        st.snap.hotspot_error.clear();
+        st.notify();
+    }
+}
+
+fn process_hotspot_req(state: &State, hotspot_mgr: &mut hotspot::HotspotManager, hotspot_req: &AtomicU8) {
+    match hotspot_req.swap(0, Ordering::Relaxed) {
+        1 => {
+            let info = hotspot_mgr.start();
+            apply_hotspot_info(state, &info);
+        }
+        2 => {
+            hotspot_mgr.stop();
+            clear_hotspot_state(state);
+        }
+        _ => {}
+    }
+}
+
+fn refresh_local_ips(state: &State, transport_mode: u8, hotspot_mgr: &hotspot::HotspotManager) {
+    let ips = lan::display_ips(transport_mode);
+    let mut st = state.lock().unwrap();
+    let mut changed = false;
+    if st.snap.local_ips != ips {
+        st.snap.local_ips = ips;
+        changed = true;
+    }
+    if transport_mode == mode::HOTSPOT && hotspot_mgr.is_active() {
+        let hip = hotspot_mgr.current_ip();
+        if st.snap.hotspot_ip != hip {
+            st.snap.hotspot_ip = hip;
+            changed = true;
+        }
+    }
+    if changed {
+        st.notify();
+    }
+}
+
 fn connect(
     state: &State,
     stop: &AtomicBool,
+    cancel: &AtomicBool,
     use_ble: bool,
     selector: &mut discovery::Selector,
     trusted: &[PairId],
@@ -746,14 +924,14 @@ fn connect(
     let mut fallback: Option<link::Advertiser> = None;
     let mut idle = Instant::now();
     update_status(state, "scanning", "等待手机连接\n请在手机上打开 MCAST", None);
-    while !stop.load(Ordering::Relaxed) {
+    while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
         let Some(s) = &scanner else {
             let mut adv = match fallback.take() {
                 Some(a) => a,
                 None => link::Advertiser::start(None)?,
             };
-            while !stop.load(Ordering::Relaxed) {
-                if let Some(l) = adv.accept(stop, None, Duration::from_millis(200))? {
+            while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
+                if let Some(l) = adv.accept(stop, Some(cancel), Duration::from_millis(200))? {
                     return Ok(Some(l));
                 }
             }
@@ -763,7 +941,7 @@ fn connect(
             fallback = Some(link::Advertiser::start(None)?);
         }
         if let Some(f) = &mut fallback {
-            if let Some(l) = f.accept(stop, None, Duration::ZERO)? {
+            if let Some(l) = f.accept(stop, Some(cancel), Duration::ZERO)? {
                 return Ok(Some(l));
             }
         }
@@ -780,13 +958,13 @@ fn connect(
         update_status(state, "linking", "发现手机\n正在建立直连", None);
         let mut adv = link::Advertiser::start(Some(found.payload))?;
         let t = Instant::now();
-        while !stop.load(Ordering::Relaxed) && t.elapsed() < Duration::from_secs(45) {
-            if let Some(l) = adv.accept(stop, None, Duration::from_millis(200))? {
+        while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) && t.elapsed() < Duration::from_secs(45) {
+            if let Some(l) = adv.accept(stop, Some(cancel), Duration::from_millis(200))? {
                 return Ok(Some(l));
             }
         }
         drop(adv);
-        if stop.load(Ordering::Relaxed) {
+        if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
             break;
         }
         selector.mark_failed(found.payload, epoch.elapsed().as_millis() as u64);
@@ -795,6 +973,58 @@ fn connect(
         update_status(state, "scanning", "等待手机连接\n请在手机上打开 MCAST", None);
     }
     Ok(None)
+}
+
+fn connect_lan(
+    state: &State,
+    stop: &AtomicBool,
+    cancel: &AtomicBool,
+    transport_mode: u8,
+    listener: &mut Option<lan::LanListener>,
+    hotspot_mgr: &mut hotspot::HotspotManager,
+    hotspot_req: &AtomicU8,
+) -> Option<ActiveLink> {
+    let prompt = if transport_mode == mode::HOTSPOT {
+        "热点局域网就绪\n请连接热点并在手机选择「开局域网」"
+    } else {
+        "同网络局域网就绪\n请在手机选择「同网络」并连接"
+    };
+    refresh_local_ips(state, transport_mode, hotspot_mgr);
+    update_status(state, "scanning", prompt, None);
+    let mut last_refresh = Instant::now();
+    let mut last_bind_try = Instant::now() - Duration::from_secs(5);
+    while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
+        process_hotspot_req(state, hotspot_mgr, hotspot_req);
+        if last_refresh.elapsed() >= Duration::from_secs(2) {
+            last_refresh = Instant::now();
+            refresh_local_ips(state, transport_mode, hotspot_mgr);
+        }
+        if listener.is_none() && last_bind_try.elapsed() >= Duration::from_secs(2) {
+            last_bind_try = Instant::now();
+            match lan::LanListener::bind_default() {
+                Ok(l) => {
+                    *listener = Some(l);
+                    update_status(state, "scanning", prompt, None);
+                }
+                Err(e) => {
+                    update_status(state, "error", &format!("局域网发现端口被占用\n{e}"), None);
+                }
+            }
+        }
+        if let Some(l) = listener.as_mut() {
+            let announce_gw = transport_mode == mode::HOTSPOT && !hotspot_mgr.is_active();
+            if let Some(peer) = l.poll_once(transport_mode, announce_gw) {
+                update_status(state, "linking", &format!("发现手机 {}\n正在建立连接", peer.name), None);
+                return Some(ActiveLink::Network {
+                    remote: peer.remote_ip,
+                    mode: transport_mode,
+                });
+            }
+        } else {
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    }
+    None
 }
 
 fn relink(mode: u8, stop: &AtomicBool, state: &State, pair_id: Option<PairId>, use_ble: bool) -> Option<link::Link> {
@@ -862,7 +1092,14 @@ fn conflict_notice(target: u8) -> Notice {
     }
 }
 
-fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<AudioMsg>, stop: Arc<AtomicBool>) {
+fn session_worker(
+    state: State,
+    render_tx: Sender<RenderCmd>,
+    audio_tx: Sender<AudioMsg>,
+    stop: Arc<AtomicBool>,
+    mode_cancel: Arc<AtomicBool>,
+    hotspot_req: Arc<AtomicU8>,
+) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
@@ -885,31 +1122,91 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
     let mut selector = discovery::Selector::new();
     let mut switched: Option<(u8, Option<Quality>)> = None;
     let mut bench = BenchLog::from_env();
+    let mut hotspot_mgr = hotspot::HotspotManager::new();
+    let mut lan_listener: Option<lan::LanListener> = None;
+    let mut last_mode: Option<u8> = None;
 
     while !stop.load(Ordering::Relaxed) {
+        mode_cancel.store(false, Ordering::Relaxed);
+        let cur_mode = state.lock().unwrap().snap.transport_mode;
+        if last_mode != Some(cur_mode) {
+            last_mode = Some(cur_mode);
+            next = None;
+            switched = None;
+            if cur_mode != mode::HOTSPOT {
+                hotspot_req.store(0, Ordering::Relaxed);
+                hotspot_mgr.stop();
+                clear_hotspot_state(&state);
+            } else {
+                let existing = hotspot_mgr.probe_existing();
+                apply_hotspot_info(&state, &existing);
+            }
+            if cur_mode == mode::DIRECT {
+                lan_listener = None;
+            }
+            refresh_local_ips(&state, cur_mode, &hotspot_mgr);
+        }
+
         let trusted = identity::peers(&id.public);
-        let link = if let Some(l) = next.take() {
-            l
+        let link = if cur_mode == mode::DIRECT {
+            if let Some(l) = next.take() {
+                ActiveLink::Direct(l)
+            } else {
+                switched = None;
+                let use_ble = state.lock().unwrap().snap.options & opt::BLUETOOTH != 0;
+                let trusted_ids: Vec<PairId> = trusted.iter().map(|t| t.pair_id).collect();
+                match connect(&state, &stop, &mode_cancel, use_ble, &mut selector, &trusted_ids, epoch) {
+                    Ok(Some(l)) => ActiveLink::Direct(l),
+                    Ok(None) => {
+                        if mode_cancel.load(Ordering::Relaxed) {
+                            continue;
+                        }
+                        break;
+                    }
+                    Err(e) => {
+                        update_status(&state, "error", &format!("Wi-Fi Direct 启动失败\n{e}"), None);
+                        std::thread::sleep(Duration::from_secs(3));
+                        continue;
+                    }
+                }
+            }
         } else {
             switched = None;
-            let use_ble = state.lock().unwrap().snap.options & opt::BLUETOOTH != 0;
-            let trusted_ids: Vec<PairId> = trusted.iter().map(|t| t.pair_id).collect();
-            match connect(&state, &stop, use_ble, &mut selector, &trusted_ids, epoch) {
-                Ok(Some(l)) => l,
-                Ok(None) => break,
-                Err(e) => {
-                    update_status(&state, "error", &format!("Wi-Fi Direct 启动失败\n{e}"), None);
-                    std::thread::sleep(Duration::from_secs(3));
-                    continue;
+            match connect_lan(
+                &state,
+                &stop,
+                &mode_cancel,
+                cur_mode,
+                &mut lan_listener,
+                &mut hotspot_mgr,
+                &hotspot_req,
+            ) {
+                Some(l) => l,
+                None => {
+                    if mode_cancel.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    break;
                 }
             }
         };
 
+        let is_network = link.is_network();
+        let net_mode = link.network_mode();
+        {
+            let mut st = state.lock().unwrap();
+            st.snap.peer_ip = link.remote().to_string();
+            if let Some(nm) = net_mode {
+                st.snap.link_owner = if nm == mode::HOTSPOT { "hotspot" } else { "lan" };
+            }
+            st.notify();
+        }
+
         update_status(&state, "handshaking", "正在建立加密连接", None);
         let cfg = Config {
             role: Role::Pc,
-            local: SocketAddr::new(link.local, PORT),
-            peer: SocketAddr::new(link.remote, PORT),
+            local: SocketAddr::new(link.local(), PORT),
+            peer: SocketAddr::new(link.remote(), PORT),
             identity: id.public.clone(),
             trusted,
             file_recv_dir: Some(downloads_dir()),
@@ -934,8 +1231,11 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
         let mut bad_secs: u32 = 0;
 
         loop {
-            if stop.load(Ordering::Relaxed) {
+            if stop.load(Ordering::Relaxed) || mode_cancel.load(Ordering::Relaxed) {
                 session.send(Command::Stop);
+            }
+            if cur_mode == mode::HOTSPOT {
+                process_hotspot_req(&state, &mut hotspot_mgr, &hotspot_req);
             }
             if check.elapsed() > Duration::from_secs(1) {
                 check = Instant::now();
@@ -946,7 +1246,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
             if switch_to.is_some_and(|(_, t)| t.elapsed() > Duration::from_secs(1)) {
                 session.send(Command::Stop);
             }
-            if decided && switch_to.is_none() {
+            if !is_network && decided && switch_to.is_none() {
                 let req = state.lock().unwrap().switch_req.take();
                 if let Some(m) = req {
                     {
@@ -1059,14 +1359,30 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                         st.snap.pair_id_short = identity::hex_short(&pair_id);
                         (st.snap.options, st.snap.resolution)
                     };
-                    update_status(&state, "probing", "正在检测连接质量", None);
                     session.send(Command::Options(opts));
                     session.send(Command::Control(ctl::resolution(res)));
-                    if opts & opt::CHANNEL != 0 {
-                        session.send(Command::Probe(1500));
+                    if is_network {
+                        decided = true;
+                        {
+                            let mut st = state.lock().unwrap();
+                            st.snap.channel_target = 0;
+                            st.snap.notice = None;
+                            if let Some(nm) = net_mode {
+                                st.snap.link_owner = if nm == mode::HOTSPOT { "hotspot" } else { "lan" };
+                            }
+                            st.notify();
+                        }
+                        update_status(&state, "connected", "已连接\n等待手机画面", None);
+                        bench.log("connected", &state.lock().unwrap().snap);
+                        session.send(Command::Control(vec![ctl::GO]));
                     } else {
-                        quality = Some(Quality { rtt50: 0.0, rtt95: 0.0 });
-                        info = Some((false, 0));
+                        update_status(&state, "probing", "正在检测连接质量", None);
+                        if opts & opt::CHANNEL != 0 {
+                            session.send(Command::Probe(1500));
+                        } else {
+                            quality = Some(Quality { rtt50: 0.0, rtt95: 0.0 });
+                            info = Some((false, 0));
+                        }
                     }
                 }
                 Event::Probe { rtt50_ms, rtt95_ms } => quality = Some(Quality { rtt50: rtt50_ms, rtt95: rtt95_ms }),
@@ -1105,27 +1421,40 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                 }
                 Event::Control(c) => {
                     if c.first() == Some(&ctl::LINK) && c.len() >= 4 {
-                        let owner = c[1] == 1;
+                        let kind = c[1];
                         let freq = u16::from_be_bytes([c[2], c[3]]);
                         let sta_freq = if c.len() >= 6 { u16::from_be_bytes([c[4], c[5]]) } else { 0 };
-                        info = Some((owner, freq));
-                        let mut st = state.lock().unwrap();
-                        let prev_sta = st.snap.phone_sta_freq;
-                        st.snap.link_freq = freq;
-                        st.snap.phone_sta_freq = sta_freq;
-                        st.snap.link_owner = if owner { "phone" } else { "pc" };
-                        if decided && switch_to.is_none() && switched.is_none() && sta_freq != prev_sta {
-                            let (is_dbs, conflict_target) = classify_conflict(owner, freq, sta_freq);
-                            if !is_dbs
-                                && conflict_target != 0
-                                && st.snap.options & opt::CHANNEL != 0
-                                && st.snap.notice.is_none()
-                                && past_cooldown(st.notice_dismissed_at)
-                            {
-                                st.snap.notice = Some(conflict_notice(conflict_target));
+                        if is_network || matches!(kind, ctl::LINK_LAN | ctl::LINK_HOTSPOT) {
+                            let mut st = state.lock().unwrap();
+                            st.snap.link_freq = freq;
+                            st.snap.phone_sta_freq = sta_freq;
+                            if kind == ctl::LINK_HOTSPOT {
+                                st.snap.link_owner = "hotspot";
+                            } else if kind == ctl::LINK_LAN {
+                                st.snap.link_owner = "lan";
                             }
+                            st.notify();
+                        } else {
+                            let owner = kind == ctl::LINK_PHONE_P2P;
+                            info = Some((owner, freq));
+                            let mut st = state.lock().unwrap();
+                            let prev_sta = st.snap.phone_sta_freq;
+                            st.snap.link_freq = freq;
+                            st.snap.phone_sta_freq = sta_freq;
+                            st.snap.link_owner = if owner { "phone" } else { "pc" };
+                            if decided && switch_to.is_none() && switched.is_none() && sta_freq != prev_sta {
+                                let (is_dbs, conflict_target) = classify_conflict(owner, freq, sta_freq);
+                                if !is_dbs
+                                    && conflict_target != 0
+                                    && st.snap.options & opt::CHANNEL != 0
+                                    && st.snap.notice.is_none()
+                                    && past_cooldown(st.notice_dismissed_at)
+                                {
+                                    st.snap.notice = Some(conflict_notice(conflict_target));
+                                }
+                            }
+                            st.notify();
                         }
-                        st.notify();
                     } else if c.first() == Some(&ctl::SWITCH_ACK) {
                         session.send(Command::Stop);
                     } else if c.first() == Some(&ctl::STATUS) {
@@ -1150,7 +1479,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                         st.snap.fec_recovered = s.recovered;
                         st.snap.audio_lost = s.audio_lost;
                         st.snap.audio_recovered = s.audio_recovered;
-                        if st.snap.streaming && switch_to.is_none() && switched.is_none() {
+                        if !is_network && st.snap.streaming && switch_to.is_none() && switched.is_none() {
                             let is_phone = st.snap.link_owner == "phone";
                             let (is_dbs, _) = classify_conflict(is_phone, st.snap.link_freq, st.snap.phone_sta_freq);
                             let can_switch = matches!(st.snap.channel_target, ctl::PHONE_OWNER | ctl::PHONE_OWNER_5G);
@@ -1207,6 +1536,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
             st.snap.streaming = false;
             st.snap.video_w = 0;
             st.snap.video_h = 0;
+            st.snap.peer_ip.clear();
             st.snap.link_freq = 0;
             st.snap.phone_sta_freq = 0;
             st.snap.link_owner = "";
@@ -1234,10 +1564,13 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
         drop(session);
         drop(link);
 
-        if let Some((m, _)) = switch_to {
-            switched = Some((m, quality));
-            let ble_on = state.lock().unwrap().snap.options & opt::BLUETOOTH != 0;
-            next = relink(m, &stop, &state, session_pair_id, ble_on);
+        if !is_network && !mode_cancel.load(Ordering::Relaxed) {
+            if let Some((m, _)) = switch_to {
+                switched = Some((m, quality));
+                let ble_on = state.lock().unwrap().snap.options & opt::BLUETOOTH != 0;
+                next = relink(m, &stop, &state, session_pair_id, ble_on);
+            }
         }
     }
+    hotspot_mgr.stop();
 }

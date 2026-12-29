@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use mcast_core::opt;
+use mcast_core::{mode, opt};
 
 use crate::identity::data_dir;
 
@@ -24,6 +24,8 @@ pub struct Settings {
     pub swap_nav_keys: bool,
     /// Target max short-edge resolution (`0` = native, `1080`, `720`, `540`).
     pub resolution: u16,
+    /// Transport mode (`0` = direct P2P, `1` = same LAN, `2` = self-hosted hotspot LAN).
+    pub transport_mode: u8,
 }
 
 impl Default for Settings {
@@ -33,6 +35,7 @@ impl Default for Settings {
             always_on_top: false,
             swap_nav_keys: false,
             resolution: 0,
+            transport_mode: mode::DIRECT,
         }
     }
 }
@@ -41,6 +44,13 @@ pub fn normalize_resolution(v: u16) -> u16 {
     match v {
         540 | 720 | 1080 => v,
         _ => 0,
+    }
+}
+
+pub fn normalize_transport_mode(v: u8) -> u8 {
+    match v {
+        mode::LAN | mode::HOTSPOT => v,
+        _ => mode::DIRECT,
     }
 }
 
@@ -60,6 +70,8 @@ pub fn parse(text: &str) -> Settings {
             s.swap_nav_keys = on;
         } else if key == "resolution" {
             s.resolution = normalize_resolution(v.trim().parse::<u16>().unwrap_or(0));
+        } else if key == "transport_mode" {
+            s.transport_mode = normalize_transport_mode(v.trim().parse::<u8>().unwrap_or(0));
         } else if let Some((bit, _, _)) = ITEMS.iter().find(|i| i.1 == key) {
             if on {
                 s.options |= *bit;
@@ -76,6 +88,7 @@ pub fn format(s: &Settings) -> String {
     out.push_str(&format!("always_on_top={}\n", s.always_on_top as u8));
     out.push_str(&format!("swap_nav_keys={}\n", s.swap_nav_keys as u8));
     out.push_str(&format!("resolution={}\n", normalize_resolution(s.resolution)));
+    out.push_str(&format!("transport_mode={}\n", normalize_transport_mode(s.transport_mode)));
     out
 }
 
@@ -98,11 +111,15 @@ mod tests {
             always_on_top: true,
             swap_nav_keys: true,
             resolution: 720,
+            transport_mode: mode::HOTSPOT,
         };
         let text = format(&s);
         assert_eq!(parse(&text), s);
         assert_eq!(parse(""), Settings::default());
         assert_eq!(normalize_resolution(999), 0);
         assert_eq!(normalize_resolution(1080), 1080);
+        assert_eq!(normalize_transport_mode(9), mode::DIRECT);
+        assert_eq!(normalize_transport_mode(mode::LAN), mode::LAN);
+        assert_eq!(normalize_transport_mode(mode::HOTSPOT), mode::HOTSPOT);
     }
 }

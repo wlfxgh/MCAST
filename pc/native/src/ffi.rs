@@ -136,6 +136,24 @@ pub unsafe extern "C" fn mcast_pc_set_resolution(ptr: *mut PcController, max_sho
 /// # Safety
 /// `ptr` must be valid.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_set_transport_mode(ptr: *mut PcController, mode: u8) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.set_transport_mode(mode);
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_set_hotspot(ptr: *mut PcController, on: bool) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.set_hotspot(on);
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn mcast_pc_switch_channel(ptr: *mut PcController, mode: u8) {
     if let Some(c) = unsafe { ptr.as_ref() } {
         c.request_channel_switch(mode);
