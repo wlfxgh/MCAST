@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-/// Renders an official IconPark SVG bundled in `mcast_shared/assets/icons/`.
+/// Renders a Lucide outline SVG icon bundled in `mcast_shared/assets/icons/`.
 class IconParkIcon extends StatelessWidget {
   const IconParkIcon(
     this.name, {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
-/// Detached floating architectural side toolbar matching the main window height.
+/// Detached floating architectural side toolbar aligned to the main window height.
 class FloatingToolbar extends StatelessWidget {
   const FloatingToolbar({
     super.key,
@@ -42,66 +42,6 @@ class FloatingToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final audioOn = snapshot.audioEnabled;
     final pinned = snapshot.alwaysOnTop;
-    final topGroup = <Widget>[
-      _ToolButton(
-        icon: audioOn ? 'volume-notice' : 'volume-mute',
-        tooltip: audioOn ? '静音' : '声音',
-        activeColor: audioOn ? McastColors.deepOcean : null,
-        onTap: onToggleAudio,
-      ),
-      const SizedBox(height: 6),
-      _ToolButton(
-        icon: 'clipboard',
-        tooltip: '剪贴板',
-        enabled: snapshot.clipboardEnabled,
-        onTap: onPullClipboard,
-      ),
-      const SizedBox(height: 6),
-      _ToolButton(
-        icon: 'file-transfer',
-        tooltip: '传文件',
-        activeColor: filesOpen
-            ? McastColors.deepOcean
-            : (snapshot.hasActiveTransfer ? McastColors.ok : null),
-        onTap: onToggleFiles,
-      ),
-      const SizedBox(height: 6),
-      _ToolButton(
-        icon: 'pushpin',
-        tooltip: pinned ? '取消置顶' : '置顶',
-        activeColor: pinned ? McastColors.ink : null,
-        onTap: onTogglePin,
-      ),
-    ];
-    final bottomGroup = <Widget>[
-      _ToolButton(
-        icon: 'info',
-        tooltip: '连接信息',
-        activeColor: infoOpen ? McastColors.deepOcean : null,
-        onTap: onToggleInfo,
-      ),
-      const SizedBox(height: 6),
-      _ToolButton(
-        icon: 'setting-two',
-        tooltip: '设置',
-        activeColor: settingsOpen ? McastColors.deepOcean : null,
-        onTap: onToggleSettings,
-      ),
-      const SizedBox(height: 6),
-      _ToolButton(
-        icon: 'about',
-        tooltip: '关于',
-        activeColor: aboutOpen ? McastColors.deepOcean : null,
-        onTap: onToggleAbout,
-      ),
-      const SizedBox(height: 6),
-      _ToolButton(
-        icon: 'power',
-        tooltip: '断开',
-        dangerHover: true,
-        onTap: onDisconnect,
-      ),
-    ];
 
     return Container(
       width: width,
@@ -116,33 +56,77 @@ class FloatingToolbar extends StatelessWidget {
         children: [
           const FacetAccentStrip(height: 4),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxHeight >= 380) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      children: [
-                        ...topGroup,
-                        const Expanded(child: Center(child: _ToolDivider())),
-                        ...bottomGroup,
-                      ],
-                    ),
-                  );
-                }
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    children: [
-                      ...topGroup,
-                      const SizedBox(height: 6),
-                      const _ToolDivider(),
-                      const SizedBox(height: 6),
-                      ...bottomGroup,
-                    ],
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _ToolButton(
+                    icon: audioOn ? 'volume-notice' : 'volume-mute',
+                    tooltip: audioOn ? '静音' : '声音',
+                    activeColor: audioOn ? McastColors.deepOcean : null,
+                    onTap: onToggleAudio,
                   ),
-                );
-              },
+                  const SizedBox(height: 6),
+                  _ToolButton(
+                    icon: 'clipboard',
+                    tooltip: '剪贴板',
+                    enabled: snapshot.clipboardEnabled,
+                    onTap: onPullClipboard,
+                  ),
+                  const SizedBox(height: 6),
+                  _ToolButton(
+                    icon: 'file-transfer',
+                    tooltip: '传文件',
+                    activeColor: filesOpen
+                        ? McastColors.deepOcean
+                        : (snapshot.hasActiveTransfer ? McastColors.ok : null),
+                    onTap: onToggleFiles,
+                  ),
+                  const SizedBox(height: 6),
+                  _ToolButton(
+                    icon: 'pushpin',
+                    tooltip: pinned ? '取消置顶' : '置顶',
+                    activeColor: pinned ? McastColors.ink : null,
+                    onTap: onTogglePin,
+                  ),
+                  const _ToolDivider(),
+                  _ToolButton(
+                    icon: 'info',
+                    tooltip: '连接信息',
+                    activeColor: infoOpen ? McastColors.deepOcean : null,
+                    onTap: onToggleInfo,
+                  ),
+                  const SizedBox(height: 6),
+                  _ToolButton(
+                    icon: 'setting-two',
+                    tooltip: '设置',
+                    activeColor: settingsOpen ? McastColors.deepOcean : null,
+                    onTap: onToggleSettings,
+                  ),
+                  const SizedBox(height: 6),
+                  _ToolButton(
+                    icon: 'about',
+                    tooltip: '关于',
+                    activeColor: aboutOpen ? McastColors.deepOcean : null,
+                    onTap: onToggleAbout,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            height: 42.0,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: McastColors.border, width: 1)),
+            ),
+            child: _ToolButton(
+              icon: 'power',
+              tooltip: '断开',
+              dangerHover: true,
+              btnHeight: 34,
+              onTap: onDisconnect,
             ),
           ),
         ],
@@ -157,9 +141,9 @@ class _ToolDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 26,
+      width: 24,
       height: 1,
-      margin: const EdgeInsets.symmetric(vertical: 2),
+      margin: const EdgeInsets.symmetric(vertical: 8),
       color: McastColors.border,
     );
   }
@@ -173,6 +157,7 @@ class _ToolButton extends StatefulWidget {
     this.activeColor,
     this.enabled = true,
     this.dangerHover = false,
+    this.btnHeight = 38,
   });
 
   final String icon;
@@ -181,6 +166,7 @@ class _ToolButton extends StatefulWidget {
   final Color? activeColor;
   final bool enabled;
   final bool dangerHover;
+  final double btnHeight;
 
   @override
   State<_ToolButton> createState() => _ToolButtonState();
@@ -225,14 +211,14 @@ class _ToolButtonState extends State<_ToolButton> {
             duration: const Duration(milliseconds: 120),
             curve: Curves.easeOutCubic,
             width: 38,
-            height: 38,
+            height: widget.btnHeight,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(McastRadius.sm),
               border: Border.all(color: borderColor, width: 1),
             ),
-            child: IconParkIcon(widget.icon, size: 19, color: iconColor),
+            child: IconParkIcon(widget.icon, size: 18.5, color: iconColor),
           ),
         ),
       ),
