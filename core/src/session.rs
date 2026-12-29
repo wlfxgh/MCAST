@@ -12,6 +12,7 @@ use p256::ecdsa::{Signature, VerifyingKey};
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 
 use crate::audio::{self, AudioChunk};
+use crate::file::{self, FileUpdate};
 use crate::pairing::{PairId, Role, TrustedPeer, auth_digest, confirm_mac, pair_id};
 use crate::protocol::{CLIP_MAX, opt, random_bytes, u16at, u32at, u64at};
 use crate::video::{self, Frame, MS, Us};
@@ -47,6 +48,7 @@ pub struct Config {
     /// Uncompressed SEC1 P-256 public key of this device.
     pub identity: Vec<u8>,
     pub trusted: Vec<TrustedPeer>,
+    pub file_recv_dir: Option<std::path::PathBuf>,
 }
 
 pub enum Command {
@@ -66,6 +68,8 @@ pub enum Command {
     Probe(u32),
     /// Test hook: simulated loss in permille and bandwidth limit in kbit/s on the phone.
     Impair(u16, u32),
+    SendFile { path: std::path::PathBuf, name: Option<String> },
+    CancelFile(u32),
     Stop,
 }
 
@@ -111,6 +115,7 @@ pub enum Event {
     Bitrate(u16),
     Probe { rtt50_ms: f64, rtt95_ms: f64 },
     Stats(Stats),
+    File(FileUpdate),
     Closed(String),
 }
 
@@ -261,6 +266,7 @@ struct Inner {
     vr: video::Receiver,
     asend: audio::Sender,
     arecv: audio::Receiver,
+    files: file::Manager,
 
     rtt: Us,
     offset: Option<i64>,
@@ -452,6 +458,8 @@ impl Impair {
 
 impl Inner {
     fn new(cfg: Config, sock: UdpSocket, events: Tx<Event>) -> Inner {
+        let is_pc = cfg.role == Role::Pc;
+        let recv_dir = cfg.file_recv_dir.clone();
         Inner {
             cfg,
             sock,
@@ -488,6 +496,7 @@ impl Inner {
             vr: video::Receiver::new(),
             asend: audio::Sender::new(),
             arecv: audio::Receiver::new(),
+            files: file::Manager::new(recv_dir, is_pc),
             rtt: 10 * MS,
             offset: None,
             best_rtt: Us::MAX,
@@ -533,7 +542,7 @@ impl Inner {
         let (head, tail) = out.split_at_mut(9);
         if let Ok(len) = t.write_message_with_additional_data(n, head, body, tail) {
             out.truncate(9 + len);
-            if (body[0] == video::T_VIDEO || body[0] == audio::T_AUDIO) && self.impair.drop_one() {
+            if (body[0] == video::T_VIDEO || body[0] == audio::T_AUDIO || body[0] == file::T_FILE_DATA) && self.impair.drop_one() {
                 return;
             }
             if self.impair.kbps > 0 && body[0] != T_BYE {
@@ -641,6 +650,15 @@ impl Inner {
         }
     }
 
+    fn flush_files(&mut self) {
+        for p in std::mem::take(&mut self.files.out_packets) {
+            self.seal(&p);
+        }
+        for u in std::mem::take(&mut self.files.updates) {
+            self.emit(Event::File(u));
+        }
+    }
+
     fn on_command(&mut self, now: Us, c: Command) -> Result<(), String> {
         match c {
             Command::Video(f) => {
@@ -721,6 +739,16 @@ impl Inner {
                     v.extend_from_slice(&kbps.to_be_bytes());
                     self.reliable(now, C_IMPAIR, &v);
                 }
+            }
+            Command::SendFile { path, name } => {
+                if self.ready {
+                    self.files.enqueue(path, name);
+                    self.flush_files();
+                }
+            }
+            Command::CancelFile(id) => {
+                self.files.cancel(id, "已取消");
+                self.flush_files();
             }
             Command::Stop => {}
         }
@@ -829,6 +857,17 @@ impl Inner {
                 for p in self.asend.on_nack(now, b) {
                     self.seal(&p);
                 }
+            }
+            file::T_FILE_META
+            | file::T_FILE_DATA
+            | file::T_FILE_ACK
+            | file::T_FILE_DONE
+            | file::T_FILE_DONE_ACK
+            | file::T_FILE_CANCEL
+                if self.ready =>
+            {
+                self.files.on_packet(now, b);
+                self.flush_files();
             }
             T_CTRL if b.len() >= 6 => {
                 let seq = u32at(b, 1);
@@ -1109,6 +1148,10 @@ impl Inner {
             self.seal(&v);
         }
         if self.ready {
+            if self.files.pending() {
+                self.files.tick(now, self.rtt, self.vs.pending());
+                self.flush_files();
+            }
             match self.cfg.role {
                 Role::Pc => {
                     self.vr.tick(now);

@@ -3,12 +3,14 @@
 pub mod audio;
 pub mod discovery;
 mod fec;
+pub mod file;
 pub mod pairing;
 pub mod protocol;
 pub mod session;
 pub mod video;
 
 pub use audio::AudioChunk;
+pub use file::{FileStatus, FileUpdate};
 pub use pairing::{PairId, Role, TrustedPeer, pair_id, pair_id_short_hex};
 pub use protocol::{CLIP_MAX, PORT, ctl, opt, random_bytes};
 pub use session::{Command, Config, Event, Session, Stats};
@@ -39,6 +41,7 @@ mod tests {
             peer: pa,
             identity: bp.clone(),
             trusted: if trusted { vec![TrustedPeer { pair_id: pid, pub_key: ap.clone() }] } else { vec![] },
+            file_recv_dir: None,
         })
         .unwrap();
         let pc = Session::start(Config {
@@ -47,6 +50,7 @@ mod tests {
             peer: pb,
             identity: ap,
             trusted: if trusted { vec![TrustedPeer { pair_id: pid, pub_key: bp }] } else { vec![] },
+            file_recv_dir: None,
         })
         .unwrap();
         (pc, phone, a, b, pid)
@@ -183,6 +187,7 @@ mod tests {
             peer: pa,
             identity: bp.clone(),
             trusted: vec![TrustedPeer { pair_id: bad_pid, pub_key: ap.clone() }],
+            file_recv_dir: None,
         })
         .unwrap();
         let pc = Session::start(Config {
@@ -191,6 +196,7 @@ mod tests {
             peer: pb,
             identity: ap,
             trusted: vec![TrustedPeer { pair_id: pid, pub_key: bp }],
+            file_recv_dir: None,
         })
         .unwrap();
         let (p1, p2, paired) = connect(&pc, &phone, &a, &b, false).unwrap();
@@ -220,5 +226,94 @@ mod tests {
             }
         }
         assert!(got);
+    }
+
+    #[test]
+    fn file_transfer_with_loss() {
+        let base = std::env::temp_dir().join(format!("mcast_ft_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let send_dir = base.join("send");
+        let pc_recv = base.join("pc_recv");
+        let ph_recv = base.join("ph_recv");
+        std::fs::create_dir_all(&send_dir).unwrap();
+
+        let pc_payload: Vec<u8> = (0..180_000).map(|i| ((i * 73 + 17) & 0xff) as u8).collect();
+        let ph_payload: Vec<u8> = (0..90_000).map(|i| ((i * 31 + 99) & 0xff) as u8).collect();
+        let pc_src = send_dir.join("pc_to_phone.bin");
+        let ph_src = send_dir.join("phone_to_pc.bin");
+        std::fs::write(&pc_src, &pc_payload).unwrap();
+        std::fs::write(&ph_src, &ph_payload).unwrap();
+
+        let (a, ap) = key(21);
+        let (b, bp) = key(22);
+        let pid = pair_id(&ap, &bp);
+        let pa = "127.0.0.1:29160".parse().unwrap();
+        let pb = "127.0.0.1:29161".parse().unwrap();
+        let phone = Session::start(Config {
+            role: Role::Phone,
+            local: pb,
+            peer: pa,
+            identity: bp.clone(),
+            trusted: vec![TrustedPeer { pair_id: pid, pub_key: ap.clone() }],
+            file_recv_dir: Some(ph_recv.clone()),
+        })
+        .unwrap();
+        let pc = Session::start(Config {
+            role: Role::Pc,
+            local: pa,
+            peer: pb,
+            identity: ap,
+            trusted: vec![TrustedPeer { pair_id: pid, pub_key: bp }],
+            file_recv_dir: Some(pc_recv.clone()),
+        })
+        .unwrap();
+        connect(&pc, &phone, &a, &b, false).unwrap();
+
+        // Inject 5% packet loss on file data packets.
+        pc.send(Command::Impair(50, 0));
+        std::thread::sleep(Duration::from_millis(50));
+
+        pc.send(Command::SendFile { path: pc_src, name: Some("pc_to_phone.bin".into()) });
+        phone.send(Command::SendFile { path: ph_src, name: Some("phone_to_pc.bin".into()) });
+
+        let (mut pc_out_done, mut ph_in_path) = (false, None);
+        let (mut ph_out_done, mut pc_in_path) = (false, None);
+        let end = Instant::now() + Duration::from_secs(12);
+        while Instant::now() < end && !(pc_out_done && ph_in_path.is_some() && ph_out_done && pc_in_path.is_some()) {
+            while let Some(e) = pc.try_recv() {
+                if let Event::File(u) = e {
+                    assert_ne!(u.status, FileStatus::Failed, "PC file error: {}", u.error);
+                    if u.status == FileStatus::Done {
+                        if u.incoming {
+                            pc_in_path = Some(u.path);
+                        } else {
+                            pc_out_done = true;
+                        }
+                    }
+                }
+            }
+            while let Some(e) = phone.try_recv() {
+                if let Event::File(u) = e {
+                    assert_ne!(u.status, FileStatus::Failed, "Phone file error: {}", u.error);
+                    if u.status == FileStatus::Done {
+                        if u.incoming {
+                            ph_in_path = Some(u.path);
+                        } else {
+                            ph_out_done = true;
+                        }
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        assert!(pc_out_done && ph_out_done, "sender done missing");
+        let got_ph = std::fs::read(ph_in_path.expect("phone received file")).unwrap();
+        let got_pc = std::fs::read(pc_in_path.expect("pc received file")).unwrap();
+        assert_eq!(got_ph, pc_payload);
+        assert_eq!(got_pc, ph_payload);
+        drop(pc);
+        drop(phone);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

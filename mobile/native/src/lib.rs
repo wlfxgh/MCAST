@@ -48,6 +48,7 @@ pub extern "system" fn Java_com_mine_mcast_Core_start(
                 Some(TrustedPeer { pair_id: pid, pub_key: c[32..97].to_vec() })
             })
             .collect(),
+        file_recv_dir: None,
     };
     let old = SESSION.lock().unwrap().take();
     drop(old);
@@ -154,7 +155,7 @@ pub extern "system" fn Java_com_mine_mcast_Core_poll(env: JNIEnv, _: JClass, ms:
         Event::Clipboard(s) => (9, s.into_bytes()),
         Event::Options(o) => (10, o.to_be_bytes().to_vec()),
         Event::Bitrate(r) => (11, r.to_be_bytes().to_vec()),
-        Event::ShowCode(_) | Event::Video(_) | Event::Audio(_) | Event::Probe { .. } => return std::ptr::null_mut(),
+        Event::ShowCode(_) | Event::Video(_) | Event::Audio(_) | Event::Probe { .. } | Event::File(_) => return std::ptr::null_mut(),
     };
     let mut out = Vec::with_capacity(body.len() + 1);
     out.push(t);

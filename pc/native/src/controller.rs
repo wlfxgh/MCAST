@@ -830,6 +830,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
             peer: SocketAddr::new(link.remote, PORT),
             identity: id.public.clone(),
             trusted,
+            file_recv_dir: None,
         };
         let session = match Session::start(cfg) {
             Ok(s) => Arc::new(s),
