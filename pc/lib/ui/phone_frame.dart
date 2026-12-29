@@ -747,7 +747,7 @@ class _IdleOverlay extends StatelessWidget {
           activeScan: _isScanningPhase(),
         ),
         Padding(
-          padding: const EdgeInsets.only(left: 26, right: 24, top: 24, bottom: 22),
+          padding: const EdgeInsets.only(left: 26, right: 24, top: 14, bottom: 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -773,7 +773,7 @@ class _IdleOverlay extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               _TransportModeBar(
                 selected: snapshot.transportMode,
                 enabled: canSwitchMode,
@@ -910,8 +910,8 @@ class _TransportModeBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 246,
-      height: 30,
+      width: 234,
+      height: 28,
       decoration: BoxDecoration(
         color: McastColors.surface,
         borderRadius: BorderRadius.circular(McastRadius.sm),
