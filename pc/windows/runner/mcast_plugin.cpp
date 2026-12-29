@@ -320,20 +320,31 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
           int w = static_cast<int>(GetInt(*args, "w", 520) * scale + 0.5);
           int h = static_cast<int>(GetInt(*args, "h", 860) * scale + 0.5);
           bool center = GetBool(*args, "center", false);
-          UINT flags = SWP_NOZORDER | SWP_NOACTIVATE;
+          HMONITOR mon = MonitorFromWindow(raw->hwnd, MONITOR_DEFAULTTONEAREST);
+          MONITORINFO mi{};
+          mi.cbSize = sizeof(mi);
+          GetMonitorInfo(mon, &mi);
+          int workW = mi.rcWork.right - mi.rcWork.left;
+          int workH = mi.rcWork.bottom - mi.rcWork.top;
+          if (w > workW) w = workW;
+          if (h > workH) h = workH;
           int x = 0;
           int y = 0;
           if (center) {
-            HMONITOR mon = MonitorFromWindow(raw->hwnd, MONITOR_DEFAULTTONEAREST);
-            MONITORINFO mi{};
-            mi.cbSize = sizeof(mi);
-            GetMonitorInfo(mon, &mi);
-            x = mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - w) / 2;
-            y = mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - h) / 2;
+            x = mi.rcWork.left + (workW - w) / 2;
+            y = mi.rcWork.top + (workH - h) / 2;
           } else {
-            flags |= SWP_NOMOVE;
+            RECT cur{};
+            GetWindowRect(raw->hwnd, &cur);
+            x = cur.left;
+            y = cur.top;
+            if (x + w > mi.rcWork.right) x = mi.rcWork.right - w;
+            if (x < mi.rcWork.left) x = mi.rcWork.left;
+            if (y + h > mi.rcWork.bottom) y = mi.rcWork.bottom - h;
+            if (y < mi.rcWork.top) y = mi.rcWork.top;
           }
-          SetWindowPos(raw->hwnd, nullptr, x, y, w, h, flags);
+          SetWindowPos(raw->hwnd, nullptr, x, y, w, h,
+                       SWP_NOZORDER | SWP_NOACTIVATE);
           result->Success();
           return;
         }

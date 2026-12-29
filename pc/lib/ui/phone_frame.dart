@@ -222,78 +222,86 @@ class _PhoneFrameState extends State<PhoneFrame> {
             ),
           ),
 
-          // Optional channel notice strip
-          if (s.notice != null)
-            _NoticeStrip(
-              notice: s.notice!,
-              onAccept: () => widget.onSwitchChannel(s.notice!.target),
-              onDismiss: widget.onDismissNotice,
-            ),
-
-          // Video canvas or animated cool-tech whitepaper idle cover
+          // Video canvas or animated cool-tech whitepaper idle cover (notice floats on top)
           Expanded(
-            child: Focus(
-              focusNode: _focusNode,
-              onKeyEvent: _handleKey,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final box = Size(constraints.maxWidth, constraints.maxHeight);
-                  if (s.streaming && widget.textureId >= 0) {
-                    return ColoredBox(
-                      color: Colors.black,
-                      child: Listener(
-                        behavior: HitTestBehavior.opaque,
-                        onPointerDown: (e) {
-                          _focusNode.requestFocus();
-                          if (e.buttons == kSecondaryMouseButton) {
-                            widget.onControl(McastCtl.action(McastCtl.back));
-                            return;
-                          }
-                          if (e.buttons == kMiddleMouseButton) {
-                            widget.onControl(McastCtl.action(McastCtl.home));
-                            return;
-                          }
-                          if (e.buttons == kPrimaryMouseButton && s.controlEnabled) {
-                            _dragging = true;
-                            _lastNorm = _norm(e.localPosition, box);
-                            widget.onControl(McastCtl.touchDown(_lastNorm.dx, _lastNorm.dy));
-                          }
-                        },
-                        onPointerMove: (e) {
-                          if (_dragging && s.controlEnabled) {
-                            _lastNorm = _norm(e.localPosition, box);
-                            widget.onMove(McastCtl.move(_lastNorm.dx, _lastNorm.dy));
-                          }
-                        },
-                        onPointerUp: (e) {
-                          if (_dragging) {
-                            _dragging = false;
-                            final n = _norm(e.localPosition, box);
-                            widget.onControl(McastCtl.touchUp(n.dx, n.dy));
-                          }
-                        },
-                        onPointerCancel: (_) {
-                          if (_dragging) {
-                            _dragging = false;
-                            widget.onControl(McastCtl.touchUp(_lastNorm.dx, _lastNorm.dy));
-                          }
-                        },
-                        onPointerSignal: (signal) {
-                          if (signal is PointerScrollEvent && s.controlEnabled) {
-                            final n = _norm(signal.localPosition, box);
-                            final dy = (-signal.scrollDelta.dy * 2.0).round();
-                            if (dy != 0) {
-                              widget.onControl(McastCtl.scroll(n.dx, n.dy, dy));
-                            }
-                          }
-                        },
-                        child: Texture(textureId: widget.textureId),
-                      ),
-                    );
-                  }
-                  return _IdleOverlay(snapshot: s);
-                },
-              ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Focus(
+                  focusNode: _focusNode,
+                  onKeyEvent: _handleKey,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final box = Size(constraints.maxWidth, constraints.maxHeight);
+                      if (s.streaming && widget.textureId >= 0) {
+                        return ColoredBox(
+                          color: Colors.black,
+                          child: Listener(
+                            behavior: HitTestBehavior.opaque,
+                            onPointerDown: (e) {
+                              _focusNode.requestFocus();
+                              if (e.buttons == kSecondaryMouseButton) {
+                                widget.onControl(McastCtl.action(McastCtl.back));
+                                return;
+                              }
+                              if (e.buttons == kMiddleMouseButton) {
+                                widget.onControl(McastCtl.action(McastCtl.home));
+                                return;
+                              }
+                              if (e.buttons == kPrimaryMouseButton && s.controlEnabled) {
+                                _dragging = true;
+                                _lastNorm = _norm(e.localPosition, box);
+                                widget.onControl(McastCtl.touchDown(_lastNorm.dx, _lastNorm.dy));
+                              }
+                            },
+                            onPointerMove: (e) {
+                              if (_dragging && s.controlEnabled) {
+                                _lastNorm = _norm(e.localPosition, box);
+                                widget.onMove(McastCtl.move(_lastNorm.dx, _lastNorm.dy));
+                              }
+                            },
+                            onPointerUp: (e) {
+                              if (_dragging) {
+                                _dragging = false;
+                                final n = _norm(e.localPosition, box);
+                                widget.onControl(McastCtl.touchUp(n.dx, n.dy));
+                              }
+                            },
+                            onPointerCancel: (_) {
+                              if (_dragging) {
+                                _dragging = false;
+                                widget.onControl(McastCtl.touchUp(_lastNorm.dx, _lastNorm.dy));
+                              }
+                            },
+                            onPointerSignal: (signal) {
+                              if (signal is PointerScrollEvent && s.controlEnabled) {
+                                final n = _norm(signal.localPosition, box);
+                                final dy = (-signal.scrollDelta.dy * 2.0).round();
+                                if (dy != 0) {
+                                  widget.onControl(McastCtl.scroll(n.dx, n.dy, dy));
+                                }
+                              }
+                            },
+                            child: Texture(textureId: widget.textureId),
+                          ),
+                        );
+                      }
+                      return _IdleOverlay(snapshot: s);
+                    },
+                  ),
+                ),
+                if (s.notice != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    child: _NoticeStrip(
+                      notice: s.notice!,
+                      onAccept: () => widget.onSwitchChannel(s.notice!.target),
+                      onDismiss: widget.onDismissNotice,
+                    ),
+                  ),
+              ],
             ),
           ),
 

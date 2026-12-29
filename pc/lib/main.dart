@@ -146,6 +146,7 @@ class _PcShellPageState extends State<PcShellPage> {
         ((next.videoW / next.videoH) - (_lastVideoW / _lastVideoH)).abs() > 0.02;
     final enteringLive = next.streaming && hasValidSize && (!_wasStreaming || aspectChanged);
     final leavingLive = _wasStreaming && !next.streaming;
+    final firstEnterLive = next.streaming && hasValidSize && !_wasStreaming;
 
     _wasStreaming = next.streaming;
     setState(() => _snap = next);
@@ -156,7 +157,7 @@ class _PcShellPageState extends State<PcShellPage> {
     if (enteringLive) {
       _lastVideoW = next.videoW;
       _lastVideoH = next.videoH;
-      _recalcLiveFrameSize(next.videoW, next.videoH);
+      _recalcLiveFrameSize(next.videoW, next.videoH, center: firstEnterLive);
     } else if (next.streaming && hasValidSize) {
       _lastVideoW = next.videoW;
       _lastVideoH = next.videoH;
@@ -177,7 +178,7 @@ class _PcShellPageState extends State<PcShellPage> {
     } catch (_) {}
   }
 
-  Future<void> _recalcLiveFrameSize(int vw, int vh) async {
+  Future<void> _recalcLiveFrameSize(int vw, int vh, {bool center = false}) async {
     final chromeH = PhoneFrame.headerHeight + PhoneFrame.navBarHeight;
     final maxCanvasH = (_workH * 0.86) - chromeH;
     final maxCanvasW = (_workW * 0.80) - _toolbarGap - FloatingToolbar.width;
@@ -189,7 +190,7 @@ class _PcShellPageState extends State<PcShellPage> {
       _frameW = cw;
       _frameH = ch + chromeH;
     });
-    await _syncWindowGeometry(center: false);
+    await _syncWindowGeometry(center: center);
   }
 
   double _panelWidth() {
