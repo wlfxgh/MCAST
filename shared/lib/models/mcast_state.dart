@@ -6,7 +6,7 @@ class McastMeta {
   McastMeta._();
 
   static const String appName = 'MCAST';
-  static const String version = '0.1.1';
+  static const String version = '0.2.0';
   static const String releasesUrl = 'https://github.com/wlfxgh/MCAST/releases';
 }
 
