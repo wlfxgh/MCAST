@@ -16,7 +16,7 @@ class SettingsPopover extends StatelessWidget {
   });
 
   static const double width = 264.0;
-  static const double height = 536.0;
+  static const double height = 576.0;
 
   static const List<({int value, String label})> _resolutions = [
     (value: 0, label: '原画'),
@@ -32,6 +32,7 @@ class SettingsPopover extends StatelessWidget {
     (bit: McastOpt.adaptive, label: '自适应码率'),
     (bit: McastOpt.fec, label: '前向纠错'),
     (bit: McastOpt.channel, label: '信道切换提示'),
+    (bit: McastOpt.autoDbs, label: '冲突时自动切异频'),
     (bit: McastOpt.bluetooth, label: '蓝牙发现'),
   ];
 

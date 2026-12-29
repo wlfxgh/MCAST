@@ -6,7 +6,7 @@ use mcast_core::opt;
 
 use crate::identity::data_dir;
 
-pub const ITEMS: [(u32, &str, &str); 7] = [
+pub const ITEMS: [(u32, &str, &str); 8] = [
     (opt::CONTROL, "control", "鼠标键盘操控手机"),
     (opt::CLIPBOARD, "clipboard", "剪贴板同步"),
     (opt::AUDIO, "audio", "声音传输"),
@@ -14,6 +14,7 @@ pub const ITEMS: [(u32, &str, &str); 7] = [
     (opt::FEC, "fec", "前向纠错"),
     (opt::CHANNEL, "channel", "延迟较高时提示切换信道"),
     (opt::BLUETOOTH, "bluetooth", "蓝牙发现（下次连接生效）"),
+    (opt::AUTO_DBS, "auto_dbs", "信道冲突时自动切异频"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

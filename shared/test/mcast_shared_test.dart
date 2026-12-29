@@ -17,6 +17,7 @@ void main() {
       "swapNavKeys": true,
       "resolution": 720,
       "linkFreq": 5180,
+      "phoneStaFreq": 5785,
       "linkOwner": "pc",
       "channelTarget": 1,
       "notice": {"text": "延迟较高", "target": 1},
@@ -59,6 +60,9 @@ void main() {
     expect(s.resolution, 720);
     expect(s.resolutionLabel, '720p');
     expect(s.linkFreq, 5180);
+    expect(s.phoneStaFreq, 5785);
+    expect(s.phoneStaLabel, '5G CH157');
+    expect(s.linkTopologyLabel, '同频段 5G 冲突');
     expect(s.bandLabel, '5G');
     expect(s.wifiChannel, 36);
     expect(s.channelLabel, '5G CH36');

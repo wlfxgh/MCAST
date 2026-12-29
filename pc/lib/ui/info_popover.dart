@@ -110,6 +110,8 @@ class InfoPopover extends StatelessWidget {
                     mono: s.pairIdShort.isNotEmpty,
                   ),
                   _InfoRow(label: '无线信道', value: chText, mono: s.linkFreq > 0),
+                  _InfoRow(label: '手机 Wi-Fi', value: s.phoneStaLabel, mono: s.phoneStaFreq > 0),
+                  _InfoRow(label: '并发模式', value: s.linkTopologyLabel),
                   _InfoRow(label: '组主角色', value: s.ownerLabel),
                   const SizedBox(height: 12),
                   const _GroupTitle('实时传输'),

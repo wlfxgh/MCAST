@@ -21,6 +21,7 @@ class McastOpt {
   static const int channel = 16;
   static const int bluetooth = 32;
   static const int audio = 64;
+  static const int autoDbs = 128;
   static const int defaultAll =
       clipboard | control | fec | adaptive | channel | bluetooth | audio;
 
@@ -214,6 +215,7 @@ class McastSnapshot {
     this.swapNavKeys = false,
     this.resolution = 0,
     this.linkFreq = 0,
+    this.phoneStaFreq = 0,
     this.linkOwner = '',
     this.channelTarget = 0,
     this.notice,
@@ -248,6 +250,7 @@ class McastSnapshot {
   final bool swapNavKeys;
   final int resolution;
   final int linkFreq;
+  final int phoneStaFreq;
   final String linkOwner;
   final int channelTarget;
   final McastNotice? notice;
@@ -278,6 +281,14 @@ class McastSnapshot {
   bool get clipboardEnabled => (options & McastOpt.clipboard) != 0;
   bool get channelEnabled => (options & McastOpt.channel) != 0;
 
+  static String _formatBandChannel(int freq) {
+    final band = freq >= 5000 ? '5G' : (freq >= 2400 ? '2.4G' : '');
+    final ch = freq >= 5000
+        ? (freq - 5000) ~/ 5
+        : (freq == 2484 ? 14 : (freq >= 2412 ? (freq - 2407) ~/ 5 : 0));
+    return (band.isNotEmpty && ch > 0) ? '$band CH$ch' : '';
+  }
+
   String get bandLabel =>
       linkFreq >= 5000 ? '5G' : (linkFreq >= 2400 ? '2.4G' : '');
 
@@ -285,8 +296,23 @@ class McastSnapshot {
       ? (linkFreq - 5000) ~/ 5
       : (linkFreq == 2484 ? 14 : (linkFreq >= 2412 ? (linkFreq - 2407) ~/ 5 : 0));
 
-  String get channelLabel =>
-      (bandLabel.isNotEmpty && wifiChannel > 0) ? '$bandLabel CH$wifiChannel' : '';
+  String get channelLabel => _formatBandChannel(linkFreq);
+
+  String get phoneStaLabel {
+    final s = _formatBandChannel(phoneStaFreq);
+    return s.isNotEmpty ? s : '未连 Wi-Fi';
+  }
+
+  String get linkTopologyLabel {
+    if (linkFreq == 0) return '—';
+    if (phoneStaFreq == 0) return '直连';
+    final p2p5g = linkFreq >= 5000;
+    final sta5g = phoneStaFreq >= 5000;
+    if (p2p5g != sta5g) return '异频并发 (DBS)';
+    if (p2p5g && linkFreq == phoneStaFreq) return '同信道 5G';
+    if (p2p5g) return '同频段 5G 冲突';
+    return '双 2.4G 同频段';
+  }
 
   String get ownerLabel => linkOwner == 'phone'
       ? '手机组主'
@@ -329,6 +355,7 @@ class McastSnapshot {
       swapNavKeys: (json['swapNavKeys'] as bool?) ?? false,
       resolution: (json['resolution'] as num?)?.toInt() ?? 0,
       linkFreq: (json['linkFreq'] as num?)?.toInt() ?? 0,
+      phoneStaFreq: (json['phoneStaFreq'] as num?)?.toInt() ?? 0,
       linkOwner: (json['linkOwner'] as String?) ?? '',
       channelTarget: (json['channelTarget'] as num?)?.toInt() ?? 0,
       notice: noticeRaw is Map<String, dynamic> ? McastNotice.fromJson(noticeRaw) : null,

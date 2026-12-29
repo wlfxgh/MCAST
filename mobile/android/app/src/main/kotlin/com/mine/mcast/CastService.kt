@@ -15,6 +15,9 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjectionManager
+import android.net.ConnectivityManager
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 import android.net.wifi.WpsInfo
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
@@ -207,10 +210,52 @@ class CastService : Service() {
         }
     }
 
+    private fun staFreq(): Int {
+        return try {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            val info = caps?.transportInfo as? WifiInfo
+            val f = info?.frequency ?: 0
+            if (f > 0) return f
+            @Suppress("DEPRECATION")
+            val legacy = getSystemService(WifiManager::class.java)?.connectionInfo?.frequency ?: 0
+            if (legacy > 0) legacy else 0
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    private fun sendLinkInfo(sta: Int) {
+        Core.control(
+            byteArrayOf(
+                9,
+                if (owner) 1 else 0,
+                (freq shr 8).toByte(),
+                freq.toByte(),
+                (sta shr 8).toByte(),
+                sta.toByte(),
+            )
+        )
+    }
+
     private fun runSession(id: Identity): String {
         var switchAt = 0L
+        var readySent = false
+        var lastStaFreq = 0
+        var lastStaCheck = 0L
         while (!stopping) {
             if (switchAt != 0L && System.currentTimeMillis() - switchAt > 1500) return "切换信道"
+            if (readySent && switchAt == 0L) {
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastStaCheck >= 3000) {
+                    lastStaCheck = nowMs
+                    val curSta = staFreq()
+                    if (curSta != lastStaFreq) {
+                        lastStaFreq = curSta
+                        sendLinkInfo(curSta)
+                    }
+                }
+            }
             val e = Core.poll(100) ?: continue
             val b = e.copyOfRange(1, e.size)
             when (e[0].toInt()) {
@@ -224,7 +269,10 @@ class CastService : Service() {
                         Identity.markUsed(this, pid)
                     }
                     set(if (capture == null) LINKING else CASTING, "正在检测连接质量")
-                    Core.control(byteArrayOf(9, if (owner) 1 else 0, (freq shr 8).toByte(), freq.toByte()))
+                    lastStaFreq = staFreq()
+                    lastStaCheck = System.currentTimeMillis()
+                    readySent = true
+                    sendLinkInfo(lastStaFreq)
                     capture?.apply { setStreaming(false); announce(); setRate(1000) }
                     audioCapture?.setStreaming(false)
                 }

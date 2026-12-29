@@ -12,6 +12,7 @@ pub mod opt {
     pub const CHANNEL: u32 = 16;
     pub const BLUETOOTH: u32 = 32;
     pub const AUDIO: u32 = 64;
+    pub const AUTO_DBS: u32 = 128;
     pub const DEFAULT: u32 = CLIPBOARD | CONTROL | FEC | ADAPTIVE | CHANNEL | BLUETOOTH | AUDIO;
 }
 
@@ -25,7 +26,7 @@ pub mod ctl {
     pub const KEY: u8 = 6;
     pub const MOVE: u8 = 7;
     pub const STATUS: u8 = 8;
-    /// Phone to PC: `[group owner flag][frequency u16 BE]`.
+    /// Phone to PC: `[group owner flag][p2p frequency u16 BE][optional phone sta frequency u16 BE]`.
     pub const LINK: u8 = 9;
     /// PC to phone: link accepted; media capture may stream.
     pub const GO: u8 = 10;

@@ -113,6 +113,7 @@ pub struct PcSnapshot {
     pub swap_nav_keys: bool,
     pub resolution: u16,
     pub link_freq: u16,
+    pub phone_sta_freq: u16,
     pub link_owner: &'static str,
     pub channel_target: u8,
     pub notice: Option<Notice>,
@@ -151,6 +152,7 @@ impl Default for PcSnapshot {
             swap_nav_keys: s.swap_nav_keys,
             resolution: s.resolution,
             link_freq: 0,
+            phone_sta_freq: 0,
             link_owner: "",
             channel_target: 0,
             notice: None,
@@ -222,7 +224,7 @@ impl PcSnapshot {
                 "{{",
                 "\"phase\":{},\"status\":{},\"pairingCode\":{},\"gpuName\":{},",
                 "\"streaming\":{},\"videoW\":{},\"videoH\":{},",
-                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"resolution\":{},\"linkFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
+                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"resolution\":{},\"linkFreq\":{},\"phoneStaFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
                 "\"fps\":{:.1},\"frameP95Ms\":{:.1},\"decodeMs\":{:.2},\"mbps\":{:.2},\"rttMs\":{:.1},\"lat50Ms\":{:.1},\"lat95Ms\":{:.1},",
                 "\"loss\":{:.1},\"nacks\":{},\"dropped\":{},\"fecRecovered\":{},",
                 "\"audioLost\":{},\"audioRecovered\":{},",
@@ -241,6 +243,7 @@ impl PcSnapshot {
             self.swap_nav_keys,
             self.resolution,
             self.link_freq,
+            self.phone_sta_freq,
             json_escape(self.link_owner),
             self.channel_target,
             notice,
@@ -287,6 +290,7 @@ struct Shared {
     snap: PcSnapshot,
     session: Option<Arc<Session>>,
     switch_req: Option<u8>,
+    notice_dismissed_at: Option<Instant>,
     clip_last: Option<String>,
     id_pub: Vec<u8>,
     frame_hook: FrameHook,
@@ -334,6 +338,7 @@ impl PcController {
             snap: initial,
             session: None,
             switch_req: None,
+            notice_dismissed_at: None,
             clip_last: None,
             id_pub: Vec::new(),
             frame_hook: FrameHook::default(),
@@ -518,6 +523,7 @@ impl PcController {
     pub fn dismiss_notice(&self) {
         let mut st = self.state.lock().unwrap();
         st.snap.notice = None;
+        st.notice_dismissed_at = Some(Instant::now());
         st.notify();
     }
 
@@ -824,6 +830,38 @@ fn relink(mode: u8, stop: &AtomicBool, state: &State, pair_id: Option<PairId>, u
     None
 }
 
+fn classify_conflict(owner: bool, p2p: u16, sta: u16) -> (bool, u8) {
+    let is_5g = |f: u16| f >= 5000;
+    let is_2g = |f: u16| (2400..3000).contains(&f);
+    let is_dbs = (is_5g(p2p) && is_2g(sta)) || (is_2g(p2p) && is_5g(sta));
+    let conflict_target = if !owner && is_5g(p2p) && is_5g(sta) && p2p != sta {
+        ctl::PHONE_OWNER
+    } else if !owner && is_2g(p2p) && is_2g(sta) {
+        ctl::PHONE_OWNER_5G
+    } else {
+        0
+    };
+    (is_dbs, conflict_target)
+}
+
+fn past_cooldown(dismissed_at: Option<Instant>) -> bool {
+    dismissed_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(300))
+}
+
+fn conflict_notice(target: u8) -> Notice {
+    if target == ctl::PHONE_OWNER {
+        Notice {
+            text: "检测到同频段 5G 信道冲突。\n建议切换到 2.4 GHz 异频信道，需在手机上确认。".into(),
+            target,
+        }
+    } else {
+        Notice {
+            text: "检测到双端均在 2.4 GHz。\n建议切换到 5 GHz 异频信道，需在手机上确认。".into(),
+            target,
+        }
+    }
+}
+
 fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<AudioMsg>, stop: Arc<AtomicBool>) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -893,6 +931,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
         let mut decided = false;
         let mut switch_to: Option<(u8, Instant)> = None;
         let mut session_pair_id: Option<PairId> = None;
+        let mut bad_secs: u32 = 0;
 
         loop {
             if stop.load(Ordering::Relaxed) {
@@ -950,11 +989,18 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                         (false, f) if (2400..3000).contains(&f) => ctl::PHONE_OWNER_5G,
                         _ => 0,
                     };
+                    let sta_freq = st.snap.phone_sta_freq;
+                    let (is_dbs, conflict_target) = classify_conflict(owner, freq, sta_freq);
                     let auto_target = if switched.is_none()
                         && std::env::var_os("MCAST_AUTO_SWITCH").is_some_and(|v| v == "1")
                         && matches!(st.snap.channel_target, ctl::PHONE_OWNER | ctl::PHONE_OWNER_5G)
                     {
                         Some(st.snap.channel_target)
+                    } else if switched.is_none()
+                        && (st.snap.options & opt::AUTO_DBS != 0)
+                        && conflict_target != 0
+                    {
+                        Some(conflict_target)
                     } else {
                         None
                     };
@@ -967,11 +1013,12 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                                 text: "未能切换到异频信道，已恢复默认信道。".into(),
                                 target: 0,
                             }),
-                            (None, ctl::PHONE_OWNER) if q.poor() => Some(Notice {
+                            (None, _) if !is_dbs && conflict_target != 0 => Some(conflict_notice(conflict_target)),
+                            (None, ctl::PHONE_OWNER) if !is_dbs && q.poor() => Some(Notice {
                                 text: format!("当前连接延迟较高（{}）。\n可切换到 2.4 GHz 异频信道，需在手机上确认。", q.rtt_text()),
                                 target: ctl::PHONE_OWNER,
                             }),
-                            (None, ctl::PHONE_OWNER_5G) if q.poor() => Some(Notice {
+                            (None, ctl::PHONE_OWNER_5G) if !is_dbs && q.poor() => Some(Notice {
                                 text: format!("当前连接延迟较高（{}）。\n可切换到 5 GHz 异频信道，需在手机上确认。", q.rtt_text()),
                                 target: ctl::PHONE_OWNER_5G,
                             }),
@@ -1060,10 +1107,24 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                     if c.first() == Some(&ctl::LINK) && c.len() >= 4 {
                         let owner = c[1] == 1;
                         let freq = u16::from_be_bytes([c[2], c[3]]);
+                        let sta_freq = if c.len() >= 6 { u16::from_be_bytes([c[4], c[5]]) } else { 0 };
                         info = Some((owner, freq));
                         let mut st = state.lock().unwrap();
+                        let prev_sta = st.snap.phone_sta_freq;
                         st.snap.link_freq = freq;
+                        st.snap.phone_sta_freq = sta_freq;
                         st.snap.link_owner = if owner { "phone" } else { "pc" };
+                        if decided && switch_to.is_none() && switched.is_none() && sta_freq != prev_sta {
+                            let (is_dbs, conflict_target) = classify_conflict(owner, freq, sta_freq);
+                            if !is_dbs
+                                && conflict_target != 0
+                                && st.snap.options & opt::CHANNEL != 0
+                                && st.snap.notice.is_none()
+                                && past_cooldown(st.notice_dismissed_at)
+                            {
+                                st.snap.notice = Some(conflict_notice(conflict_target));
+                            }
+                        }
                         st.notify();
                     } else if c.first() == Some(&ctl::SWITCH_ACK) {
                         session.send(Command::Stop);
@@ -1089,6 +1150,35 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                         st.snap.fec_recovered = s.recovered;
                         st.snap.audio_lost = s.audio_lost;
                         st.snap.audio_recovered = s.audio_recovered;
+                        if st.snap.streaming && switch_to.is_none() && switched.is_none() {
+                            let is_phone = st.snap.link_owner == "phone";
+                            let (is_dbs, _) = classify_conflict(is_phone, st.snap.link_freq, st.snap.phone_sta_freq);
+                            let can_switch = matches!(st.snap.channel_target, ctl::PHONE_OWNER | ctl::PHONE_OWNER_5G);
+                            let degraded = s.fps > 15.0 && (s.frame_p95_ms > 70.0 || s.rtt_ms > 30.0 || s.latency95_ms > 80.0);
+                            if !is_dbs && can_switch && degraded {
+                                bad_secs += 1;
+                            } else {
+                                bad_secs = 0;
+                            }
+                            if bad_secs >= 10
+                                && st.snap.options & opt::CHANNEL != 0
+                                && st.snap.notice.is_none()
+                                && past_cooldown(st.notice_dismissed_at)
+                            {
+                                bad_secs = 0;
+                                let target = st.snap.channel_target;
+                                let band = if target == ctl::PHONE_OWNER { "2.4 GHz" } else { "5 GHz" };
+                                st.snap.notice = Some(Notice {
+                                    text: format!(
+                                        "运行中帧率波动较大（帧间隔 P95 {:.0} ms），可切至 {} 异频信道。",
+                                        s.frame_p95_ms, band
+                                    ),
+                                    target,
+                                });
+                            }
+                        } else {
+                            bad_secs = 0;
+                        }
                         st.notify();
                         st.snap.clone()
                     };
@@ -1118,6 +1208,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
             st.snap.video_w = 0;
             st.snap.video_h = 0;
             st.snap.link_freq = 0;
+            st.snap.phone_sta_freq = 0;
             st.snap.link_owner = "";
             st.snap.pairing_code.clear();
             st.snap.channel_target = 0;
