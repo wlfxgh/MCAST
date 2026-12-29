@@ -109,7 +109,7 @@ impl Advertiser {
         p.PreferenceOrderedConfigurationMethods()?.Append(WiFiDirectConfigurationMethod::PushButton)?;
         let op = WiFiDirectDevice::FromIdAsync2(&info.Id()?, &p)?;
         let t = Instant::now();
-        let limit = Duration::from_secs(if self.client { 35 } else { 40 });
+        let limit = Duration::from_secs(if self.client { 32 } else { 28 });
         while op.Status()? == AsyncStatus::Started
             && t.elapsed() < limit
             && !stop.load(Ordering::Relaxed)

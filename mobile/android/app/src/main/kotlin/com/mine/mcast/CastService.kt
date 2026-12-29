@@ -78,6 +78,7 @@ class CastService : Service() {
     }
 
     @Volatile private var stopping = false
+    private var pendingRestart = false
     private var worker: Thread? = null
     private var wifi: WifiP2pManager? = null
     private var ch: WifiP2pManager.Channel? = null
@@ -138,8 +139,13 @@ class CastService : Service() {
                 return START_NOT_STICKY
             }
         }
-        if (worker != null) return START_NOT_STICKY
         startForeground(1, note("正在连接电脑"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        if (worker != null) {
+            if (stopping) pendingRestart = true
+            return START_NOT_STICKY
+        }
+        stopping = false
+        pendingRestart = false
         set(LINKING, "正在查找电脑")
         worker = Thread(::runLink, "mcast-link").apply { start() }
         return START_NOT_STICKY
@@ -361,18 +367,28 @@ class CastService : Service() {
     }
 
     private fun shutdown(why: String) {
+        pendingRestart = false
         stopping = true
         Core.stop()
         if (worker == null) finish(why)
     }
 
     private fun finish(why: String) {
+        worker = null
         audioCapture?.close(); audioCapture = null
         capture?.close(); capture = null
         try { File(cacheDir, "mcast_send").deleteRecursively() } catch (_: Throwable) {}
         try { File(cacheDir, "mcast_recv").deleteRecursively() } catch (_: Throwable) {}
         stats = ""
         fileStatus = ""
+        if (pendingRestart) {
+            pendingRestart = false
+            stopping = false
+            set(LINKING, "正在查找电脑")
+            worker = Thread(::runLink, "mcast-link").apply { start() }
+            return
+        }
+        stopping = false
         set(IDLE, why)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -495,7 +511,7 @@ class CastService : Service() {
         val w = wifi ?: return null
         val c = ch ?: return null
         val started = System.currentTimeMillis()
-        for (attempt in 0 until 3) {
+        for (attempt in 0 until 4) {
             if (stopping) break
             val social = attempt == 0
             val r = act { if (social) w.discoverPeersOnSocialChannels(c, it) else w.discoverPeers(c, it) }
@@ -531,6 +547,7 @@ class CastService : Service() {
         }
         val until = System.currentTimeMillis() + 35000
         var seenInvited = false
+        var invitedAt = 0L
         while (!stopping && System.currentTimeMillis() < until) {
             val g = group()
             val i = info()
@@ -546,8 +563,17 @@ class CastService : Service() {
             }
             for (d in peers()) {
                 if (!d.deviceAddress.equals(target.deviceAddress, ignoreCase = true)) continue
-                if (d.status == WifiP2pDevice.INVITED) seenInvited = true
-                if (d.status == WifiP2pDevice.FAILED && seenInvited) return null
+                if (d.status == WifiP2pDevice.INVITED) {
+                    if (!seenInvited) {
+                        seenInvited = true
+                        invitedAt = System.currentTimeMillis()
+                    }
+                }
+                if (seenInvited && (d.status == WifiP2pDevice.FAILED || (d.status == WifiP2pDevice.AVAILABLE && System.currentTimeMillis() - invitedAt > 3000))) {
+                    try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
+                    Thread.sleep(600)
+                    return null
+                }
             }
             Thread.sleep(200)
         }
