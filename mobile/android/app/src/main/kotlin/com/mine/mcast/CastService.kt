@@ -57,6 +57,11 @@ class CastService : Service() {
         @Volatile var status = "未连接"
         @Volatile var stats = ""
         @Volatile var fileStatus = ""
+        @Volatile var transportMode = 0
+        @Volatile var hotspotActive = false
+        @Volatile var hotspotSsid = ""
+        @Volatile var hotspotPass = ""
+        @Volatile var hotspotError = ""
         @Volatile var listener: (() -> Unit)? = null
         private val main = Handler(Looper.getMainLooper())
 
@@ -71,8 +76,21 @@ class CastService : Service() {
             main.post { listener?.invoke() }
         }
 
-        fun start(c: Context) {
-            c.startForegroundService(Intent(c, CastService::class.java).setAction("start"))
+        fun start(c: Context, mode: Int = 0, manualIp: String = "") {
+            c.startForegroundService(
+                Intent(c, CastService::class.java)
+                    .setAction("start")
+                    .putExtra("mode", mode)
+                    .putExtra("manualIp", manualIp)
+            )
+        }
+
+        fun startHotspot(c: Context) {
+            c.startForegroundService(Intent(c, CastService::class.java).setAction("start_hotspot"))
+        }
+
+        fun stopHotspot(c: Context) {
+            c.startService(Intent(c, CastService::class.java).setAction("stop_hotspot"))
         }
 
         fun stop(c: Context) {
@@ -82,6 +100,9 @@ class CastService : Service() {
 
     @Volatile private var stopping = false
     private var pendingRestart = false
+    private var activeMode = 0
+    private var activeManualIp = ""
+    private var hotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
     private var worker: Thread? = null
     private var wifi: WifiP2pManager? = null
     private var ch: WifiP2pManager.Channel? = null
@@ -109,6 +130,19 @@ class CastService : Service() {
         when (intent.action) {
             "stop" -> {
                 shutdown("已断开")
+                return START_NOT_STICKY
+            }
+            "start_hotspot" -> {
+                startForeground(1, note("正在开启本地热点"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                enableLocalHotspot()
+                return START_NOT_STICKY
+            }
+            "stop_hotspot" -> {
+                disableLocalHotspot()
+                if (worker == null && state == IDLE) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
                 return START_NOT_STICKY
             }
             "capture" -> {
@@ -142,6 +176,11 @@ class CastService : Service() {
                 return START_NOT_STICKY
             }
         }
+        val reqMode = intent.getIntExtra("mode", 0).coerceIn(0, 2)
+        val reqIp = intent.getStringExtra("manualIp") ?: ""
+        activeMode = reqMode
+        activeManualIp = reqIp
+        transportMode = reqMode
         startForeground(1, note("正在连接电脑"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         if (worker != null) {
             if (stopping) pendingRestart = true
@@ -149,7 +188,7 @@ class CastService : Service() {
         }
         stopping = false
         pendingRestart = false
-        set(LINKING, "正在查找电脑")
+        set(LINKING, if (reqMode == 0) "正在查找电脑" else if (reqMode == 2) "正在热点局域网查找电脑" else "正在同网络查找电脑")
         worker = Thread(::runLink, "mcast-link").apply { start() }
         return START_NOT_STICKY
     }
@@ -171,10 +210,23 @@ class CastService : Service() {
 
     private fun runLink() {
         var reason = "已断开"
+        val mode = activeMode
+        val manualIp = activeManualIp
         try {
             val id = Identity()
             identity = id
-            val initial = connect() ?: throw IllegalStateException(if (stopping) "已断开" else "没有找到电脑")
+            val initial = if (mode == 0) {
+                connect()
+            } else {
+                LanLink.discoverAndConnect(
+                    this,
+                    mode,
+                    manualIp,
+                    Identity.lastPairId(this),
+                    { stopping },
+                    { msg -> if (!stopping) set(LINKING, msg) },
+                )
+            } ?: throw IllegalStateException(if (stopping) "已断开" else "没有找到电脑")
             var local = initial[0]
             var peer = initial[1]
             Clip.open(this)
@@ -187,7 +239,7 @@ class CastService : Service() {
                 }
                 reason = runSession(id)
                 Core.stop()
-                if (switchTo == 0 || stopping || ch == null) break
+                if (mode != 0 || switchTo == 0 || stopping || ch == null) break
                 val next = relink(switchTo)
                 if (next == null) {
                     reason = if (stopping) "已断开" else "切换信道失败"
@@ -226,12 +278,18 @@ class CastService : Service() {
     }
 
     private fun sendLinkInfo(sta: Int) {
+        val kind = when (activeMode) {
+            2 -> 3
+            1 -> 2
+            else -> if (owner) 1 else 0
+        }
+        val f = if (activeMode == 0) freq else 0
         Core.control(
             byteArrayOf(
                 9,
-                if (owner) 1 else 0,
-                (freq shr 8).toByte(),
-                freq.toByte(),
+                kind.toByte(),
+                (f shr 8).toByte(),
+                f.toByte(),
                 (sta shr 8).toByte(),
                 sta.toByte(),
             )
@@ -294,7 +352,7 @@ class CastService : Service() {
                                 audioCapture?.setStreaming(true)
                             }
                         }
-                        11 -> if (b.size >= 2) {
+                        11 -> if (activeMode == 0 && b.size >= 2) {
                             switchTo = b[1].toInt()
                             switchAt = System.currentTimeMillis()
                             capture?.setStreaming(false)
@@ -432,18 +490,113 @@ class CastService : Service() {
         if (pendingRestart) {
             pendingRestart = false
             stopping = false
-            set(LINKING, "正在查找电脑")
+            set(LINKING, if (activeMode == 0) "正在查找电脑" else if (activeMode == 2) "正在热点局域网查找电脑" else "正在同网络查找电脑")
             worker = Thread(::runLink, "mcast-link").apply { start() }
             return
         }
         stopping = false
         set(IDLE, why)
+        if (hotspotActive) {
+            startForeground(1, note("本地热点已开启：$hotspotSsid"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            return
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
+    private fun enableLocalHotspot() {
+        if (hotspotReservation != null) {
+            hotspotActive = true
+            hotspotError = ""
+            notifyUi()
+            return
+        }
+        hotspotError = ""
+        val wm = getSystemService(WifiManager::class.java)
+        try {
+            wm.startLocalOnlyHotspot(
+                object : WifiManager.LocalOnlyHotspotCallback() {
+                    override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
+                        hotspotReservation = reservation
+                        val cfg = reservation.softApConfiguration
+                        val ssidBytes = cfg.wifiSsid?.bytes
+                        @Suppress("DEPRECATION")
+                        val ssid = if (ssidBytes != null && ssidBytes.isNotEmpty()) {
+                            String(ssidBytes, StandardCharsets.UTF_8)
+                        } else {
+                            cfg.ssid ?: ""
+                        }
+                        hotspotSsid = ssid
+                        hotspotPass = cfg.passphrase ?: ""
+                        hotspotActive = true
+                        hotspotError = ""
+                        if (state == IDLE) {
+                            startForeground(1, note("本地热点已开启：$hotspotSsid"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                        }
+                        notifyUi()
+                    }
+
+                    override fun onStopped() {
+                        hotspotReservation = null
+                        hotspotActive = false
+                        hotspotSsid = ""
+                        hotspotPass = ""
+                        if (worker == null && state == IDLE) {
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        }
+                        notifyUi()
+                    }
+
+                    override fun onFailed(reason: Int) {
+                        hotspotReservation = null
+                        hotspotActive = false
+                        hotspotSsid = ""
+                        hotspotPass = ""
+                        hotspotError = when (reason) {
+                            WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE ->
+                                "请先关闭系统个人热点，或手动开启系统热点后连接"
+                            WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED ->
+                                "系统限制了本地热点，请手动开启系统热点"
+                            WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL ->
+                                "当前无线信道不可用，请稍后重试"
+                            else -> "开启本地热点失败（错误码 $reason）"
+                        }
+                        if (worker == null && state == IDLE) {
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        }
+                        notifyUi()
+                    }
+                },
+                main,
+            )
+        } catch (t: Throwable) {
+            hotspotActive = false
+            hotspotError = "无法开启本地热点：${t.message ?: "权限或系统限制"}"
+            if (worker == null && state == IDLE) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+            notifyUi()
+        }
+    }
+
+    private fun disableLocalHotspot() {
+        try {
+            hotspotReservation?.close()
+        } catch (_: Throwable) {}
+        hotspotReservation = null
+        hotspotActive = false
+        hotspotSsid = ""
+        hotspotPass = ""
+        hotspotError = ""
+        notifyUi()
+    }
+
     override fun onDestroy() {
         stopping = true
+        disableLocalHotspot()
         audioCapture?.close(); audioCapture = null
         capture?.close(); capture = null
         super.onDestroy()

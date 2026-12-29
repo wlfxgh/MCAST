@@ -40,6 +40,12 @@ class _MobileState {
     this.audioGranted = false,
     this.pairIdShort = '',
     this.fileStatus = '',
+    this.transportMode = McastTransportMode.direct,
+    this.manualIp = '',
+    this.hotspotActive = false,
+    this.hotspotSsid = '',
+    this.hotspotPass = '',
+    this.hotspotError = '',
   });
 
   final int state;
@@ -49,6 +55,12 @@ class _MobileState {
   final bool audioGranted;
   final String pairIdShort;
   final String fileStatus;
+  final int transportMode;
+  final String manualIp;
+  final bool hotspotActive;
+  final String hotspotSsid;
+  final String hotspotPass;
+  final String hotspotError;
 
   bool get isIdle => state == 0;
   bool get isLinking => state == 1;
@@ -65,6 +77,12 @@ class _MobileState {
       audioGranted: (map['audioGranted'] as bool?) ?? false,
       pairIdShort: (map['pairIdShort'] as String?) ?? '',
       fileStatus: (map['fileStatus'] as String?) ?? '',
+      transportMode: (map['transportMode'] as int?) ?? McastTransportMode.direct,
+      manualIp: (map['manualIp'] as String?) ?? '',
+      hotspotActive: (map['hotspotActive'] as bool?) ?? false,
+      hotspotSsid: (map['hotspotSsid'] as String?) ?? '',
+      hotspotPass: (map['hotspotPass'] as String?) ?? '',
+      hotspotError: (map['hotspotError'] as String?) ?? '',
     );
   }
 }
@@ -165,6 +183,259 @@ class _MobileHomePageState extends State<MobileHomePage> {
   Future<void> _forgetPeers() async {
     await _method.invokeMethod('forgetPeers');
     await _loadInitial();
+  }
+
+  Future<void> _setTransportMode(int mode) async {
+    if (!_state.isIdle || _state.transportMode == mode) return;
+    HapticFeedback.selectionClick();
+    await _method.invokeMethod('setTransportMode', {'mode': mode});
+  }
+
+  Future<void> _toggleHotspot() async {
+    HapticFeedback.selectionClick();
+    if (_state.hotspotActive) {
+      await _method.invokeMethod('stopHotspot');
+    } else {
+      await _method.invokeMethod('startHotspot');
+    }
+  }
+
+  bool _isValidIpv4(String raw) {
+    final s = raw.trim();
+    final parts = s.split('.');
+    if (parts.length != 4) return false;
+    final octets = <int>[];
+    for (final p in parts) {
+      if (p.isEmpty || p.length > 3 || !RegExp(r'^\d+$').hasMatch(p)) return false;
+      final v = int.tryParse(p);
+      if (v == null || v < 0 || v > 255) return false;
+      octets.add(v);
+    }
+    if (octets.every((v) => v == 0) || octets.every((v) => v == 255)) return false;
+    return true;
+  }
+
+  Future<void> _showManualIpDialog() async {
+    var draft = _state.manualIp;
+    var err = '';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          void append(String ch) {
+            if (draft.length >= 15) return;
+            HapticFeedback.selectionClick();
+            setModalState(() {
+              draft += ch;
+              err = '';
+            });
+          }
+
+          void backspace() {
+            if (draft.isEmpty) return;
+            HapticFeedback.selectionClick();
+            setModalState(() {
+              draft = draft.substring(0, draft.length - 1);
+              err = '';
+            });
+          }
+
+          Widget keyBtn(String keyName, {String? label, IconData? icon, bool secondary = false, required VoidCallback onTap}) {
+            return Expanded(
+              child: _KeypadButton(
+                key: ValueKey(keyName),
+                label: label,
+                icon: icon,
+                secondary: secondary,
+                onTap: onTap,
+              ),
+            );
+          }
+
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 22),
+            child: Container(
+              decoration: BoxDecoration(
+                color: McastColors.surface,
+                borderRadius: BorderRadius.zero,
+                border: Border.all(color: McastColors.borderStrong, width: 1.2),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const FacetAccentStrip(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Row(
+                          children: [
+                            Text(
+                              '手动输入电脑 IP',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: McastColors.ink,
+                              ),
+                            ),
+                            Spacer(),
+                            Text(
+                              'IPv4',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: McastColors.textMuted,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          alignment: Alignment.centerLeft,
+                          decoration: BoxDecoration(
+                            color: McastColors.bg,
+                            borderRadius: BorderRadius.circular(McastRadius.sm),
+                            border: Border.all(
+                              color: err.isNotEmpty ? McastColors.danger : McastColors.deepOcean,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Text(
+                            draft.isEmpty ? '例如 192.168.0.103' : draft,
+                            key: const ValueKey('ip-draft-text'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: draft.isEmpty ? 14 : 20,
+                              fontWeight: FontWeight.w800,
+                              fontFamily: draft.isEmpty ? null : 'monospace',
+                              color: draft.isEmpty ? McastColors.textMuted : McastColors.ink,
+                            ),
+                          ),
+                        ),
+                        if (err.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            err,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: McastColors.danger,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        Row(children: [
+                          keyBtn('ip-key-1', label: '1', onTap: () => append('1')),
+                          const SizedBox(width: 8),
+                          keyBtn('ip-key-2', label: '2', onTap: () => append('2')),
+                          const SizedBox(width: 8),
+                          keyBtn('ip-key-3', label: '3', onTap: () => append('3')),
+                        ]),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          keyBtn('ip-key-4', label: '4', onTap: () => append('4')),
+                          const SizedBox(width: 8),
+                          keyBtn('ip-key-5', label: '5', onTap: () => append('5')),
+                          const SizedBox(width: 8),
+                          keyBtn('ip-key-6', label: '6', onTap: () => append('6')),
+                        ]),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          keyBtn('ip-key-7', label: '7', onTap: () => append('7')),
+                          const SizedBox(width: 8),
+                          keyBtn('ip-key-8', label: '8', onTap: () => append('8')),
+                          const SizedBox(width: 8),
+                          keyBtn('ip-key-9', label: '9', onTap: () => append('9')),
+                        ]),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          keyBtn('ip-key-dot', label: '.', secondary: true, onTap: () => append('.')),
+                          const SizedBox(width: 8),
+                          keyBtn('ip-key-0', label: '0', onTap: () => append('0')),
+                          const SizedBox(width: 8),
+                          keyBtn(
+                            'ip-key-backspace',
+                            icon: Icons.backspace_outlined,
+                            secondary: true,
+                            onTap: backspace,
+                          ),
+                        ]),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TactilePress(
+                                scale: 0.96,
+                                onTap: () async {
+                                  await _method.invokeMethod('setManualIp', {'ip': ''});
+                                  if (ctx.mounted) Navigator.of(ctx).pop();
+                                },
+                                child: Container(
+                                  key: const ValueKey('ip-clear-auto'),
+                                  height: 44,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: McastColors.surface,
+                                    borderRadius: BorderRadius.circular(McastRadius.sm),
+                                    border: Border.all(color: McastColors.borderStrong, width: 1),
+                                  ),
+                                  child: const Text(
+                                    '恢复自动',
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: McastColors.ink),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TactilePress(
+                                scale: 0.96,
+                                onTap: () async {
+                                  final v = draft.trim();
+                                  if (v.isNotEmpty && !_isValidIpv4(v)) {
+                                    setModalState(() => err = '请输入有效的 IPv4 地址');
+                                    return;
+                                  }
+                                  await _method.invokeMethod('setManualIp', {'ip': v});
+                                  if (ctx.mounted) Navigator.of(ctx).pop();
+                                },
+                                child: Container(
+                                  key: const ValueKey('ip-confirm'),
+                                  height: 44,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: McastColors.deepOcean,
+                                    borderRadius: BorderRadius.circular(McastRadius.sm),
+                                    border: Border.all(color: McastColors.ink, width: 1),
+                                  ),
+                                  child: const Text(
+                                    '确认',
+                                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.white),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _showAboutDialog() {
@@ -472,13 +743,58 @@ class _MobileHomePageState extends State<MobileHomePage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Primary chamfered button band
+              // Primary chamfered button band + transport mode switcher
               Container(
                 color: McastColors.surface,
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Container(
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: McastColors.bg,
+                        borderRadius: BorderRadius.circular(McastRadius.sm),
+                        border: Border.all(color: McastColors.borderStrong, width: 1),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Row(
+                        children: [
+                          for (int i = 0; i < McastTransportMode.items.length; i++) ...[
+                            if (i > 0) Container(width: 1, color: McastColors.border),
+                            Expanded(
+                              child: GestureDetector(
+                                key: ValueKey('mobile-mode-${McastTransportMode.items[i].value}'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _state.isIdle
+                                    ? () => _setTransportMode(McastTransportMode.items[i].value)
+                                    : null,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 140),
+                                  alignment: Alignment.center,
+                                  color: _state.transportMode == McastTransportMode.items[i].value
+                                      ? McastColors.deepOcean
+                                      : McastColors.surface,
+                                  child: Text(
+                                    McastTransportMode.items[i].shortLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: _state.transportMode == McastTransportMode.items[i].value
+                                          ? Colors.white
+                                          : (_state.isIdle ? McastColors.ink : McastColors.textMuted),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     TactilePress(
                       scale: 0.97,
                       onTap: _primaryAction,
@@ -607,6 +923,81 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         ],
                       ),
                     const SizedBox(height: 10),
+                    if (_state.transportMode != McastTransportMode.direct && _state.isIdle) ...[
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+                        decoration: BoxDecoration(
+                          color: McastColors.surface,
+                          borderRadius: BorderRadius.circular(McastRadius.sm),
+                          border: Border.all(color: McastColors.borderStrong, width: 1),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    '目标电脑 IP',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: McastColors.textMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _state.manualIp.isNotEmpty ? _state.manualIp : '自动发现',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: McastColors.ink,
+                                      fontFamily: _state.manualIp.isNotEmpty ? 'monospace' : null,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            TactilePress(
+                              scale: 0.94,
+                              onTap: _showManualIpDialog,
+                              child: Container(
+                                key: const ValueKey('mobile-manual-ip-btn'),
+                                height: 34,
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: McastColors.bg,
+                                  borderRadius: BorderRadius.circular(McastRadius.sm),
+                                  border: Border.all(color: McastColors.borderStrong, width: 1),
+                                ),
+                                child: const Text(
+                                  '手动 IP',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: McastColors.ink,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (_state.transportMode == McastTransportMode.hotspot) ...[
+                      _MobileHotspotCard(
+                        active: _state.hotspotActive,
+                        ssid: _state.hotspotSsid,
+                        pass: _state.hotspotPass,
+                        error: _state.hotspotError,
+                        onToggle: _toggleHotspot,
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     if (_state.isReady || _state.isCasting) ...[
                       TactilePress(
                         scale: 0.97,
@@ -1083,6 +1474,169 @@ class _KeypadButtonState extends State<_KeypadButton> {
                     color: fg,
                   ),
                 ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MobileHotspotCard extends StatelessWidget {
+  const _MobileHotspotCard({
+    required this.active,
+    required this.ssid,
+    required this.pass,
+    required this.error,
+    required this.onToggle,
+  });
+
+  final bool active;
+  final String ssid;
+  final String pass;
+  final String error;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: McastColors.surface,
+        borderRadius: BorderRadius.circular(McastRadius.sm),
+        border: Border.all(color: McastColors.borderStrong, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(width: 4, height: 14, color: active ? McastColors.ok : McastColors.deepOcean),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  '手机本地热点',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: McastColors.ink,
+                  ),
+                ),
+              ),
+              TactilePress(
+                scale: 0.94,
+                onTap: onToggle,
+                child: Container(
+                  key: ValueKey(active ? 'mobile-hotspot-stop' : 'mobile-hotspot-start'),
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: active ? McastColors.danger : McastColors.ink,
+                    borderRadius: BorderRadius.circular(McastRadius.sm),
+                    border: Border.all(color: McastColors.ink, width: 1),
+                  ),
+                  child: Text(
+                    active ? '关闭热点' : '开启本地热点',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (active) ...[
+            const SizedBox(height: 8),
+            _MobileCopyLine(label: '热点名称', value: ssid),
+            if (pass.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              _MobileCopyLine(label: '热点密码', value: pass),
+            ],
+          ] else ...[
+            const SizedBox(height: 6),
+            const Text(
+              '也可直接连接电脑开启的热点',
+              style: TextStyle(fontSize: 11.5, color: McastColors.textSecondary, fontWeight: FontWeight.w500),
+            ),
+            if (error.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                error,
+                style: const TextStyle(fontSize: 11.5, color: McastColors.danger, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MobileCopyLine extends StatefulWidget {
+  const _MobileCopyLine({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  State<_MobileCopyLine> createState() => _MobileCopyLineState();
+}
+
+class _MobileCopyLineState extends State<_MobileCopyLine> {
+  bool _copied = false;
+
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: widget.value));
+    HapticFeedback.selectionClick();
+    setState(() => _copied = true);
+    Future.delayed(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: _copy,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        decoration: BoxDecoration(
+          color: McastColors.bg,
+          borderRadius: BorderRadius.circular(McastRadius.sm),
+          border: Border.all(
+            color: _copied ? McastColors.ok : McastColors.border,
+            width: 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Text(
+              widget.label,
+              style: const TextStyle(fontSize: 11.5, color: McastColors.textSecondary, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                widget.value,
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: McastColors.ink,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            IconParkIcon(
+              _copied ? 'check' : 'copy',
+              size: 13,
+              color: _copied ? McastColors.ok : McastColors.textMuted,
+            ),
+          ],
         ),
       ),
     );

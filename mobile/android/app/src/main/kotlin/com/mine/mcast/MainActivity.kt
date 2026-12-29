@@ -20,6 +20,9 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val METHOD_CHANNEL = "mcast/mobile"
         private const val EVENT_CHANNEL = "mcast/mobile_events"
+        private const val PREFS_NAME = "mcast_prefs"
+        private const val KEY_MODE = "transportMode"
+        private const val KEY_MANUAL_IP = "manualIp"
         private const val REQ_PERMISSIONS = 1
         private const val REQ_CAPTURE = 2
         private const val REQ_PICK_FILE = 3
@@ -28,6 +31,11 @@ class MainActivity : FlutterActivity() {
     private var eventSink: EventChannel.EventSink? = null
     private var askedCapture = false
     private var askedOptional = false
+    private var pendingAction: String? = null
+
+    private fun prefs() = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+    private fun savedMode(): Int = prefs().getInt(KEY_MODE, 0).coerceIn(0, 2)
+    private fun savedManualIp(): String = prefs().getString(KEY_MANUAL_IP, "") ?: ""
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -76,6 +84,30 @@ class MainActivity : FlutterActivity() {
                 }
                 "forgetPeers" -> {
                     Identity.forgetAll(this)
+                    result.success(null)
+                }
+                "setTransportMode" -> {
+                    val m = (call.argument<Int>("mode") ?: 0).coerceIn(0, 2)
+                    prefs().edit().putInt(KEY_MODE, m).apply()
+                    CastService.transportMode = m
+                    if (m != 2 && CastService.hotspotActive) {
+                        CastService.stopHotspot(this)
+                    }
+                    emitState()
+                    result.success(null)
+                }
+                "setManualIp" -> {
+                    val ip = (call.argument<String>("ip") ?: "").trim()
+                    prefs().edit().putString(KEY_MANUAL_IP, ip).apply()
+                    emitState()
+                    result.success(null)
+                }
+                "startHotspot" -> {
+                    startHotspotFlow()
+                    result.success(null)
+                }
+                "stopHotspot" -> {
+                    CastService.stopHotspot(this)
                     result.success(null)
                 }
                 "pickAndSendFile" -> {
@@ -129,6 +161,12 @@ class MainActivity : FlutterActivity() {
             "audioGranted" to (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED),
             "pairIdShort" to pidHex,
             "fileStatus" to CastService.fileStatus,
+            "transportMode" to savedMode(),
+            "manualIp" to savedManualIp(),
+            "hotspotActive" to CastService.hotspotActive,
+            "hotspotSsid" to CastService.hotspotSsid,
+            "hotspotPass" to CastService.hotspotPass,
+            "hotspotError" to CastService.hotspotError,
         )
     }
 
@@ -139,16 +177,42 @@ class MainActivity : FlutterActivity() {
         eventSink?.success(buildStateMap())
     }
 
-    private fun startConnectFlow() {
+    private fun startHotspotFlow() {
         val wifiOk = checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED
-        val btOk = checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+        if (!wifiOk) {
+            pendingAction = "hotspot"
+            requestPermissions(arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES), REQ_PERMISSIONS)
+            return
+        }
+        pendingAction = null
+        CastService.startHotspot(this)
+    }
+
+    private fun startConnectFlow() {
+        val mode = savedMode()
         val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (!wifiOk || ((!btOk || !micOk) && !askedOptional)) {
+        if (mode == 0) {
+            val wifiOk = checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED
+            val btOk = checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+            if (!wifiOk || ((!btOk || !micOk) && !askedOptional)) {
+                askedOptional = true
+                pendingAction = "connect"
+                requestPermissions(
+                    arrayOf(
+                        Manifest.permission.NEARBY_WIFI_DEVICES,
+                        Manifest.permission.BLUETOOTH_ADVERTISE,
+                        Manifest.permission.RECORD_AUDIO,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ),
+                    REQ_PERMISSIONS
+                )
+                return
+            }
+        } else if (!micOk && !askedOptional) {
             askedOptional = true
+            pendingAction = "connect"
             requestPermissions(
                 arrayOf(
-                    Manifest.permission.NEARBY_WIFI_DEVICES,
-                    Manifest.permission.BLUETOOTH_ADVERTISE,
                     Manifest.permission.RECORD_AUDIO,
                     Manifest.permission.POST_NOTIFICATIONS,
                 ),
@@ -156,18 +220,34 @@ class MainActivity : FlutterActivity() {
             )
             return
         }
+        pendingAction = null
         askedCapture = false
-        CastService.start(this)
+        CastService.start(this, mode, savedManualIp())
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         emitState()
-        if (requestCode == REQ_PERMISSIONS && CastService.state == CastService.IDLE) {
-            if (checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED) {
-                startConnectFlow()
-            } else {
-                CastService.set(CastService.IDLE, "需要附近设备权限才能连接电脑")
+        if (requestCode == REQ_PERMISSIONS) {
+            val action = pendingAction
+            pendingAction = null
+            if (action == "hotspot") {
+                if (checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED) {
+                    CastService.startHotspot(this)
+                } else {
+                    CastService.hotspotError = "需要附近设备权限才能开启本地热点"
+                    CastService.notifyUi()
+                }
+                return
+            }
+            if (CastService.state == CastService.IDLE) {
+                val mode = savedMode()
+                if (mode != 0 || checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED) {
+                    askedCapture = false
+                    CastService.start(this, mode, savedManualIp())
+                } else {
+                    CastService.set(CastService.IDLE, "需要附近设备权限才能连接电脑")
+                }
             }
         }
     }
