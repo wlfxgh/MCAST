@@ -937,7 +937,7 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                 && let (Some((owner, freq)), Some(q)) = (info, quality)
             {
                 decided = true;
-                {
+                let auto_switch = {
                     let mut st = state.lock().unwrap();
                     let enabled = st.snap.options & opt::CHANNEL != 0;
                     if q.rtt50.is_finite() {
@@ -950,7 +950,18 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                         (false, f) if (2400..3000).contains(&f) => ctl::PHONE_OWNER_5G,
                         _ => 0,
                     };
-                    if enabled {
+                    let auto_target = if switched.is_none()
+                        && std::env::var_os("MCAST_AUTO_SWITCH").is_some_and(|v| v == "1")
+                        && matches!(st.snap.channel_target, ctl::PHONE_OWNER | ctl::PHONE_OWNER_5G)
+                    {
+                        Some(st.snap.channel_target)
+                    } else {
+                        None
+                    };
+                    if let Some(m) = auto_target {
+                        st.switch_req = Some(m);
+                        st.snap.notice = None;
+                    } else if enabled {
                         st.snap.notice = match (switched, st.snap.channel_target) {
                             (Some((ctl::PHONE_OWNER | ctl::PHONE_OWNER_5G, _)), _) if !owner => Some(Notice {
                                 text: "未能切换到异频信道，已恢复默认信道。".into(),
@@ -972,10 +983,13 @@ fn session_worker(state: State, render_tx: Sender<RenderCmd>, audio_tx: Sender<A
                         };
                     }
                     st.notify();
+                    auto_target.is_some()
+                };
+                if !auto_switch {
+                    update_status(&state, "connected", "已连接\n等待手机画面", None);
+                    bench.log("connected", &state.lock().unwrap().snap);
+                    session.send(Command::Control(vec![ctl::GO]));
                 }
-                update_status(&state, "connected", "已连接\n等待手机画面", None);
-                bench.log("connected", &state.lock().unwrap().snap);
-                session.send(Command::Control(vec![ctl::GO]));
             }
 
             let Some(e) = session.recv(Duration::from_millis(100)) else { continue };
