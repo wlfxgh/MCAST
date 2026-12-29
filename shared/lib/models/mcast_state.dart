@@ -352,8 +352,14 @@ class McastSnapshot {
       : (linkFreq == 2484 ? 14 : (linkFreq >= 2412 ? (linkFreq - 2407) ~/ 5 : 0));
 
   String get channelLabel {
-    if (linkOwner == 'lan') return '同网络';
-    if (linkOwner == 'hotspot') return '热点局域网';
+    if (linkOwner == 'lan') {
+      final band = phoneStaFreq >= 5000 ? '5G' : (phoneStaFreq >= 2400 ? '2.4G' : '');
+      return band.isNotEmpty ? '同网络 · $band' : '同网络';
+    }
+    if (linkOwner == 'hotspot') {
+      final band = phoneStaFreq >= 5000 ? '5G' : (phoneStaFreq >= 2400 ? '2.4G' : '');
+      return band.isNotEmpty ? '热点 · $band' : '热点局域网';
+    }
     return _formatBandChannel(linkFreq);
   }
 

@@ -147,5 +147,10 @@ void main() {
     expect(hsSnap.linkTopologyLabel, '自建热点局域网');
     expect(McastTransportMode.shortLabel(McastTransportMode.direct), '直连');
     expect(McastTransportMode.fullLabel(McastTransportMode.hotspot), '热点局域网');
+
+    const lan5g = McastSnapshot(linkOwner: 'lan', phoneStaFreq: 5180);
+    const hs2g = McastSnapshot(linkOwner: 'hotspot', phoneStaFreq: 2462);
+    expect(lan5g.channelLabel, '同网络 · 5G');
+    expect(hs2g.channelLabel, '热点 · 2.4G');
   });
 }

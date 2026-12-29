@@ -254,6 +254,7 @@ void main() {
       await tester.tap(find.byKey(ValueKey(k)));
       await tester.pump();
     }
+    expect(find.text('格式有效'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('ip-confirm')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));

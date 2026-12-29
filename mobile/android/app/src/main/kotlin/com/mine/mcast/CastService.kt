@@ -177,7 +177,7 @@ class CastService : Service() {
             }
         }
         val reqMode = intent.getIntExtra("mode", 0).coerceIn(0, 2)
-        val reqIp = intent.getStringExtra("manualIp") ?: ""
+        val reqIp = (intent.getStringExtra("manualIp") ?: "").trim()
         activeMode = reqMode
         activeManualIp = reqIp
         transportMode = reqMode
@@ -188,7 +188,13 @@ class CastService : Service() {
         }
         stopping = false
         pendingRestart = false
-        set(LINKING, if (reqMode == 0) "正在查找电脑" else if (reqMode == 2) "正在热点局域网查找电脑" else "正在同网络查找电脑")
+        val initStatus = when {
+            reqMode == 0 -> "正在查找电脑"
+            reqIp.isNotEmpty() -> "正在连接 $reqIp"
+            reqMode == 2 -> "正在热点局域网查找电脑"
+            else -> "正在同网络查找电脑"
+        }
+        set(LINKING, initStatus)
         worker = Thread(::runLink, "mcast-link").apply { start() }
         return START_NOT_STICKY
     }
@@ -490,7 +496,13 @@ class CastService : Service() {
         if (pendingRestart) {
             pendingRestart = false
             stopping = false
-            set(LINKING, if (activeMode == 0) "正在查找电脑" else if (activeMode == 2) "正在热点局域网查找电脑" else "正在同网络查找电脑")
+            val restartStatus = when {
+                activeMode == 0 -> "正在查找电脑"
+                activeManualIp.isNotEmpty() -> "正在连接 $activeManualIp"
+                activeMode == 2 -> "正在热点局域网查找电脑"
+                else -> "正在同网络查找电脑"
+            }
+            set(LINKING, restartStatus)
             worker = Thread(::runLink, "mcast-link").apply { start() }
             return
         }

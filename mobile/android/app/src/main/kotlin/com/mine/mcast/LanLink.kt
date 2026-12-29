@@ -101,8 +101,11 @@ internal object LanLink {
         return b[offset] == hint[0] && b[offset + 1] == hint[1] && b[offset + 2] == hint[2] && b[offset + 3] == hint[3]
     }
 
-    private fun collectTargets(context: Context): List<InetAddress> {
+    private data class TargetSet(val targets: List<InetAddress>, val hasLanIface: Boolean)
+
+    private fun collectTargets(context: Context): TargetSet {
         val out = LinkedHashSet<String>()
+        var hasLanIface = false
         try {
             val cm = context.getSystemService(ConnectivityManager::class.java)
             val props = cm?.getLinkProperties(cm.activeNetwork)
@@ -110,7 +113,10 @@ internal object LanLink {
                 for (route in props.routes) {
                     val gw = route.gateway
                     if (route.isDefaultRoute && gw is Inet4Address && !gw.isAnyLocalAddress && !gw.isLoopbackAddress) {
-                        gw.hostAddress?.let { out.add(it) }
+                        gw.hostAddress?.let {
+                            out.add(it)
+                            hasLanIface = true
+                        }
                     }
                 }
             }
@@ -124,6 +130,7 @@ internal object LanLink {
                 for (ia in iface.interfaceAddresses) {
                     val addr = ia.address
                     if (addr !is Inet4Address || addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
+                    hasLanIface = true
                     val bcast = ia.broadcast
                     if (bcast is Inet4Address) {
                         bcast.hostAddress?.let { out.add(it) }
@@ -133,9 +140,10 @@ internal object LanLink {
         } catch (_: Throwable) {}
 
         out.add("255.255.255.255")
-        return out.mapNotNull {
+        val addrs = out.mapNotNull {
             try { InetAddress.getByName(it) } catch (_: Throwable) { null }
         }
+        return TargetSet(addrs, hasLanIface)
     }
 
     private fun openSocket(bindDiscoveryPort: Boolean): DatagramSocket {
@@ -230,10 +238,17 @@ internal object LanLink {
             return null
         }
 
+        val initialTargets = collectTargets(context)
+        if (!initialTargets.hasLanIface) {
+            onStatus("未检测到局域网，请先连接 Wi-Fi 或开启热点")
+            return null
+        }
+
         val req = encodeDiscoverReq(mode, hint, name)
         val buf = ByteArray(256)
         val dp = DatagramPacket(buf, buf.size)
         val label = if (mode == 2) "热点局域网" else "同网络"
+        val failedPeers = HashMap<String, Long>()
         onStatus("正在${label}查找电脑")
 
         openSocket(bindDiscoveryPort = (mode == 2)).use { sock ->
@@ -243,7 +258,12 @@ internal object LanLink {
                 val now = System.currentTimeMillis()
                 if (now - lastSend >= 600L) {
                     lastSend = now
-                    for (t in collectTargets(context)) {
+                    val cur = collectTargets(context)
+                    if (!cur.hasLanIface) {
+                        onStatus("未检测到局域网，请先连接 Wi-Fi 或开启热点")
+                        return null
+                    }
+                    for (t in cur.targets) {
                         try {
                             sock.send(DatagramPacket(req, req.size, t, DISCOVERY_PORT))
                         } catch (_: Throwable) {}
@@ -269,10 +289,15 @@ internal object LanLink {
                 } ?: continue
 
                 val pcIp = dp.address?.hostAddress ?: continue
+                val failedAt = failedPeers[pcIp]
+                if (failedAt != null && System.currentTimeMillis() - failedAt < 5_000L) {
+                    continue
+                }
                 onStatus("正在连接 $pcName ($pcIp)")
                 if (handshakeTarget(sock, dp.address, mode, hint, name, stopping, attempts = 6, waitMs = 400)) {
                     return arrayOf("0.0.0.0", pcIp)
                 }
+                failedPeers[pcIp] = System.currentTimeMillis()
                 onStatus("正在${label}查找电脑")
             }
         }

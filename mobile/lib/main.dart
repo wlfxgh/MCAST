@@ -240,17 +240,31 @@ class _MobileHomePageState extends State<MobileHomePage> {
             });
           }
 
-          Widget keyBtn(String keyName, {String? label, IconData? icon, bool secondary = false, required VoidCallback onTap}) {
+          Widget keyBtn(
+            String keyName, {
+            String? label,
+            IconData? icon,
+            bool secondary = false,
+            bool enabled = true,
+            double? fontSize,
+            required VoidCallback onTap,
+            VoidCallback? onLongPress,
+          }) {
             return Expanded(
               child: _KeypadButton(
                 key: ValueKey(keyName),
                 label: label,
                 icon: icon,
                 secondary: secondary,
+                enabled: enabled,
+                fontSize: fontSize,
                 onTap: onTap,
+                onLongPress: onLongPress,
               ),
             );
           }
+
+          final validIp = draft.trim().isNotEmpty && _isValidIpv4(draft);
 
           return Dialog(
             backgroundColor: Colors.transparent,
@@ -273,9 +287,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Row(
+                        Row(
                           children: [
-                            Text(
+                            const Text(
                               '手动输入电脑 IP',
                               style: TextStyle(
                                 fontSize: 15,
@@ -283,14 +297,25 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 color: McastColors.ink,
                               ),
                             ),
-                            Spacer(),
-                            Text(
-                              'IPv4',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: McastColors.textMuted,
-                                fontFamily: 'monospace',
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: validIp ? const Color(0xFFE7F5F1) : McastColors.bg,
+                                borderRadius: BorderRadius.circular(2),
+                                border: Border.all(
+                                  color: validIp ? McastColors.ok : McastColors.border,
+                                  width: 1,
+                                ),
+                              ),
+                              child: Text(
+                                validIp ? '格式有效' : 'IPv4',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: validIp ? McastColors.ok : McastColors.textMuted,
+                                  fontFamily: validIp ? null : 'monospace',
+                                ),
                               ),
                             ),
                           ],
@@ -358,7 +383,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         ]),
                         const SizedBox(height: 8),
                         Row(children: [
-                          keyBtn('ip-key-dot', label: '.', secondary: true, onTap: () => append('.')),
+                          keyBtn('ip-key-dot', label: '.', fontSize: 28, onTap: () => append('.')),
                           const SizedBox(width: 8),
                           keyBtn('ip-key-0', label: '0', onTap: () => append('0')),
                           const SizedBox(width: 8),
@@ -366,7 +391,16 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             'ip-key-backspace',
                             icon: Icons.backspace_outlined,
                             secondary: true,
+                            enabled: draft.isNotEmpty,
                             onTap: backspace,
+                            onLongPress: () {
+                              if (draft.isEmpty) return;
+                              HapticFeedback.selectionClick();
+                              setModalState(() {
+                                draft = '';
+                                err = '';
+                              });
+                            },
                           ),
                         ]),
                         const SizedBox(height: 12),
@@ -1414,6 +1448,7 @@ class _KeypadButton extends StatefulWidget {
     this.icon,
     this.secondary = false,
     this.enabled = true,
+    this.fontSize,
     required this.onTap,
     this.onLongPress,
   });
@@ -1422,6 +1457,7 @@ class _KeypadButton extends StatefulWidget {
   final IconData? icon;
   final bool secondary;
   final bool enabled;
+  final double? fontSize;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
@@ -1468,7 +1504,8 @@ class _KeypadButtonState extends State<_KeypadButton> {
               : Text(
                   widget.label ?? '',
                   style: TextStyle(
-                    fontSize: widget.secondary ? 13.5 : 21,
+                    fontSize: widget.fontSize ?? (widget.secondary ? 13.5 : 21),
+                    height: 1.0,
                     fontWeight: widget.secondary ? FontWeight.w700 : FontWeight.w800,
                     fontFamily: widget.secondary ? null : 'monospace',
                     color: fg,
