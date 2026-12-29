@@ -160,7 +160,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('v0.2.0'), findsOneWidget);
+    expect(find.text('v0.3.0'), findsOneWidget);
     expect(find.text('前往发布页'), findsOneWidget);
     expect(find.text('wlfxgh'), findsNothing);
     expect(find.text('MIT License'), findsNothing);
