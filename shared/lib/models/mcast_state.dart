@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+
 /// Static application metadata shared across PC and Android clients.
 class McastMeta {
   McastMeta._();
@@ -8,6 +10,32 @@ class McastMeta {
   static const String appName = 'MCAST';
   static const String version = '0.2.0';
   static const String releasesUrl = 'https://github.com/wlfxgh/MCAST/releases';
+}
+
+/// Appearance theme mode shared across PC and Android clients.
+class McastThemeMode {
+  McastThemeMode._();
+
+  static const int system = 0;
+  static const int light = 1;
+  static const int dark = 2;
+
+  static const List<({int value, String label})> items = [
+    (value: light, label: '浅色'),
+    (value: dark, label: '深色'),
+    (value: system, label: '跟随系统'),
+  ];
+
+  static ThemeMode toFlutterThemeMode(int mode) {
+    switch (mode) {
+      case light:
+        return ThemeMode.light;
+      case dark:
+        return ThemeMode.dark;
+      default:
+        return ThemeMode.system;
+    }
+  }
 }
 
 /// Transport modes matching `core/src/protocol.rs::mode`.
@@ -251,6 +279,7 @@ class McastSnapshot {
     this.alwaysOnTop = false,
     this.swapNavKeys = false,
     this.closeToTray = false,
+    this.themeMode = McastThemeMode.system,
     this.resolution = 0,
     this.transportMode = McastTransportMode.direct,
     this.localIps = const [],
@@ -296,6 +325,7 @@ class McastSnapshot {
   final bool alwaysOnTop;
   final bool swapNavKeys;
   final bool closeToTray;
+  final int themeMode;
   final int resolution;
   final int transportMode;
   final List<String> localIps;
@@ -435,6 +465,7 @@ class McastSnapshot {
       alwaysOnTop: (json['alwaysOnTop'] as bool?) ?? false,
       swapNavKeys: (json['swapNavKeys'] as bool?) ?? false,
       closeToTray: (json['closeToTray'] as bool?) ?? false,
+      themeMode: (json['themeMode'] as num?)?.toInt() ?? McastThemeMode.system,
       resolution: (json['resolution'] as num?)?.toInt() ?? 0,
       transportMode: (json['transportMode'] as num?)?.toInt() ?? McastTransportMode.direct,
       localIps: localIpsRaw is List

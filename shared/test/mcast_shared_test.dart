@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
@@ -154,5 +155,24 @@ void main() {
     const hs2g = McastSnapshot(linkOwner: 'hotspot', phoneStaFreq: 2462);
     expect(lan5g.channelLabel, '同网 · 5G');
     expect(hs2g.channelLabel, '热点 · 2.4G');
+  });
+
+  test('McastThemeMode and light/dark palettes map properly', () {
+    expect(McastThemeMode.toFlutterThemeMode(McastThemeMode.system), ThemeMode.system);
+    expect(McastThemeMode.toFlutterThemeMode(McastThemeMode.light), ThemeMode.light);
+    expect(McastThemeMode.toFlutterThemeMode(McastThemeMode.dark), ThemeMode.dark);
+    expect(McastThemeMode.items.map((e) => e.label).toList(), ['浅色', '深色', '跟随系统']);
+
+    final snap = McastSnapshot.fromJsonString('{"themeMode": 2}');
+    expect(snap.themeMode, McastThemeMode.dark);
+
+    final light = mcastTheme();
+    final dark = mcastDarkTheme();
+    expect(light.brightness, Brightness.light);
+    expect(dark.brightness, Brightness.dark);
+    expect(light.extension<McastPalette>(), McastPalette.light);
+    expect(dark.extension<McastPalette>(), McastPalette.dark);
+    expect(McastPalette.dark.bg, isNot(McastPalette.light.bg));
+    expect(McastPalette.dark.tooltipFg, isNot(McastPalette.dark.tooltipBg));
   });
 }

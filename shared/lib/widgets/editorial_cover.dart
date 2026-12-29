@@ -10,15 +10,20 @@ class FacetAccentStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = McastColors.of(context);
     return SizedBox(
       height: height,
       width: double.infinity,
-      child: CustomPaint(painter: _FacetAccentPainter()),
+      child: CustomPaint(painter: _FacetAccentPainter(palette: palette)),
     );
   }
 }
 
 class _FacetAccentPainter extends CustomPainter {
+  _FacetAccentPainter({required this.palette});
+
+  final McastPalette palette;
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
@@ -31,7 +36,7 @@ class _FacetAccentPainter extends CustomPainter {
       ..lineTo(w * 0.44, h)
       ..lineTo(0, h)
       ..close();
-    canvas.drawPath(p1, Paint()..color = McastColors.ink);
+    canvas.drawPath(p1, Paint()..color = palette.coverInk);
 
     final p2 = Path()
       ..moveTo(w * 0.44 + skew, 0)
@@ -39,7 +44,7 @@ class _FacetAccentPainter extends CustomPainter {
       ..lineTo(w * 0.78, h)
       ..lineTo(w * 0.44, h)
       ..close();
-    canvas.drawPath(p2, Paint()..color = McastColors.deepOcean);
+    canvas.drawPath(p2, Paint()..color = palette.deepOcean);
 
     final p3 = Path()
       ..moveTo(w * 0.78 + skew, 0)
@@ -47,11 +52,12 @@ class _FacetAccentPainter extends CustomPainter {
       ..lineTo(w, h)
       ..lineTo(w * 0.78, h)
       ..close();
-    canvas.drawPath(p3, Paint()..color = McastColors.steelMid);
+    canvas.drawPath(p3, Paint()..color = palette.steelMid);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _FacetAccentPainter oldDelegate) =>
+      oldDelegate.palette != palette;
 }
 
 /// Hardcover whitepaper animated hero covers split by platform:
@@ -116,6 +122,7 @@ class _WhitepaperFacetCoverState extends State<WhitepaperFacetCover>
 
   @override
   Widget build(BuildContext context) {
+    final palette = McastColors.of(context);
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: widget.accentColor),
       duration: const Duration(milliseconds: 300),
@@ -126,6 +133,7 @@ class _WhitepaperFacetCoverState extends State<WhitepaperFacetCover>
           builder: (context, _) {
             return CustomPaint(
               painter: _WhitepaperHeroPainter(
+                palette: palette,
                 accentColor: animatedAccent ?? widget.accentColor,
                 compact: widget.compact,
                 pulseProgress: widget.activeScan ? _pulseCtrl.value : -1.0,
@@ -142,12 +150,14 @@ class _WhitepaperFacetCoverState extends State<WhitepaperFacetCover>
 
 class _WhitepaperHeroPainter extends CustomPainter {
   _WhitepaperHeroPainter({
+    required this.palette,
     required this.accentColor,
     required this.compact,
     required this.pulseProgress,
     required this.safePadding,
   });
 
+  final McastPalette palette;
   final Color accentColor;
   final bool compact;
   final double pulseProgress;
@@ -182,7 +192,8 @@ class _WhitepaperHeroPainter extends CustomPainter {
   }
 
   void _drawScreenMotif(Canvas canvas, Rect screen, Color accent, {bool scanSweep = false}) {
-    canvas.drawRect(screen, Paint()..color = Colors.white);
+    final p = palette;
+    canvas.drawRect(screen, Paint()..color = p.coverScreenBg);
     canvas.save();
     canvas.clipRect(screen);
 
@@ -197,7 +208,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(sx + sw * 0.24, sy + sh * 0.70)
       ..lineTo(sx, sy + sh * 0.42)
       ..close();
-    canvas.drawPath(f1, Paint()..color = McastColors.steelLight);
+    canvas.drawPath(f1, Paint()..color = p.steelLight);
 
     final f2 = Path()
       ..moveTo(sx + sw * 0.34, sy + sh)
@@ -213,31 +224,32 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(sx + sw, sy + sh * 0.56)
       ..lineTo(sx + sw, sy + sh)
       ..close();
-    canvas.drawPath(f3, Paint()..color = McastColors.ink);
+    canvas.drawPath(f3, Paint()..color = p.coverInk);
 
-    final barPaint = Paint()..color = McastColors.steelMid;
+    final barPaint = Paint()..color = p.steelMid;
     canvas.drawRect(Rect.fromLTWH(sx + sw * 0.08, sy + sh * 0.14, sw * 0.32, sh * 0.06), barPaint);
     canvas.drawRect(Rect.fromLTWH(sx + sw * 0.08, sy + sh * 0.25, sw * 0.20, sh * 0.045), barPaint);
-    canvas.drawRect(Rect.fromLTWH(sx + sw * 0.08, sy + sh * 0.34, sw * 0.12, sh * 0.04), McastColors.steelLight == McastColors.bg ? barPaint : (Paint()..color = McastColors.steelLight));
+    canvas.drawRect(Rect.fromLTWH(sx + sw * 0.08, sy + sh * 0.34, sw * 0.12, sh * 0.04), Paint()..color = p.steelLight);
 
     // Crisp horizontal frame-sync scan line inside screen when actively scanning/streaming
     if (scanSweep && pulseProgress >= 0) {
       final scanY = sy + pulseProgress * sh;
       canvas.drawRect(Rect.fromLTWH(sx, scanY - 1.5, sw, 3.0), Paint()..color = Colors.white);
-      canvas.drawRect(Rect.fromLTWH(sx, scanY - 0.5, sw * 0.45, 1.0), Paint()..color = McastColors.ink);
+      canvas.drawRect(Rect.fromLTWH(sx, scanY - 0.5, sw * 0.45, 1.0), Paint()..color = p.coverInk);
     }
 
     canvas.restore();
     canvas.drawRect(
       screen,
       Paint()
-        ..color = McastColors.borderStrong
+        ..color = p.borderStrong
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.1,
     );
   }
 
   void _paintPcHero(Canvas canvas, Size size, Color beamHighlight, Paint gridPaint, Paint inkStroke) {
+    final p = palette;
     final w = size.width;
     final h = size.height;
 
@@ -248,7 +260,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(w * 0.42, h * 0.36)
       ..lineTo(0, h * 0.26)
       ..close();
-    _fillAndRule(canvas, upperStep, McastColors.surfaceSubtle, Paint()..color = McastColors.border..style = PaintingStyle.stroke..strokeWidth = 1.0);
+    _fillAndRule(canvas, upperStep, p.surfaceSubtle, Paint()..color = p.border..style = PaintingStyle.stroke..strokeWidth = 1.0);
 
     final upperAccent = Path()
       ..moveTo(w * 0.58, 0)
@@ -256,7 +268,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(w, h * 0.24)
       ..lineTo(w * 0.70, h * 0.16)
       ..close();
-    _fillAndRule(canvas, upperAccent, McastColors.steelLight, inkStroke);
+    _fillAndRule(canvas, upperAccent, p.steelLight, inkStroke);
 
     // 2. Incoming wireless signal planes entering from left edge (x=0) into Hero PC Monitor
     final monRect = Rect.fromLTWH(w * 0.18, h * 0.145, w * 0.74, h * 0.44);
@@ -266,7 +278,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(monRect.left, monRect.top + monRect.height * 0.58)
       ..lineTo(0, h * 0.48)
       ..close();
-    _fillAndRule(canvas, inBeamTop, McastColors.steelLight, inkStroke);
+    _fillAndRule(canvas, inBeamTop, p.steelLight, inkStroke);
 
     final inBeamCore = Path()
       ..moveTo(0, h * 0.34)
@@ -283,7 +295,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(w, h * 0.66)
       ..lineTo(monRect.right, h * 0.62)
       ..close();
-    _fillAndRule(canvas, rightFold, McastColors.steelDark, inkStroke);
+    _fillAndRule(canvas, rightFold, p.steelDark, inkStroke);
 
     // 3. Full-width lower slanted receiving stage deck (flush x=0..w)
     final deckTopL = h * 0.68;
@@ -294,7 +306,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(w, h)
       ..lineTo(0, h)
       ..close();
-    _fillAndRule(canvas, deckDark, McastColors.ink, inkStroke);
+    _fillAndRule(canvas, deckDark, p.coverInk, inkStroke);
 
     final deckAccent = Path()
       ..moveTo(w * 0.52, deckTopL - 0.52 * (deckTopL - deckTopR))
@@ -313,7 +325,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
     canvas.drawPath(deckStripe, Paint()..color = beamHighlight);
 
     // Crisp incoming dashed guide rays from left edge
-    final rayPaint = Paint()..color = McastColors.steelMid..strokeWidth = 1.0;
+    final rayPaint = Paint()..color = p.steelMid..strokeWidth = 1.0;
     _drawDashedLine(canvas, Offset(0, h * 0.26), Offset(monRect.left, monRect.top + monRect.height * 0.16), rayPaint, 6, 4);
     _drawDashedLine(canvas, Offset(0, h * 0.48), Offset(monRect.left, monRect.top + monRect.height * 0.58), rayPaint, 6, 4);
 
@@ -335,12 +347,12 @@ class _WhitepaperHeroPainter extends CustomPainter {
     }
 
     // 4. HERO Desktop Monitor Frame & Pedestal anchored onto lower stage deck
-    _fillAndRule(canvas, Path()..addRect(monRect), McastColors.ink, inkStroke);
+    _fillAndRule(canvas, Path()..addRect(monRect), p.coverInk, inkStroke);
     const barH = 16.0;
-    canvas.drawRect(Rect.fromLTWH(monRect.left + 1, monRect.top + 1, monRect.width - 2, barH), Paint()..color = McastColors.deepOcean);
+    canvas.drawRect(Rect.fromLTWH(monRect.left + 1, monRect.top + 1, monRect.width - 2, barH), Paint()..color = p.deepOcean);
     canvas.drawRect(Rect.fromLTWH(monRect.left + 9, monRect.top + 7, 26, 3.5), Paint()..color = Colors.white);
     canvas.drawRect(Rect.fromLTWH(monRect.right - 14, monRect.top + 6.5, 4.5, 4.5), Paint()..color = Colors.white);
-    canvas.drawRect(Rect.fromLTWH(monRect.right - 22, monRect.top + 6.5, 4.5, 4.5), Paint()..color = McastColors.steelLight);
+    canvas.drawRect(Rect.fromLTWH(monRect.right - 22, monRect.top + 6.5, 4.5, 4.5), Paint()..color = p.steelLight);
 
     final screen = Rect.fromLTRB(monRect.left + 7, monRect.top + barH + 2, monRect.right - 7, monRect.bottom - 7);
     _drawScreenMotif(canvas, screen, beamHighlight, scanSweep: true);
@@ -348,21 +360,22 @@ class _WhitepaperHeroPainter extends CustomPainter {
     final cx = monRect.center.dx;
     final neckTop = monRect.bottom;
     final neckBot = h * 0.648;
-    canvas.drawRect(Rect.fromLTRB(cx - 18, neckTop, cx + 18, neckBot), Paint()..color = McastColors.steelDark);
-    canvas.drawRect(Rect.fromLTRB(cx - 56, neckBot, cx + 56, neckBot + 8), Paint()..color = McastColors.ink);
-    canvas.drawRect(Rect.fromLTRB(cx - 56, neckBot, cx + 56, neckBot + 2), Paint()..color = McastColors.steelLight);
+    canvas.drawRect(Rect.fromLTRB(cx - 18, neckTop, cx + 18, neckBot), Paint()..color = p.steelDark);
+    canvas.drawRect(Rect.fromLTRB(cx - 56, neckBot, cx + 56, neckBot + 8), Paint()..color = p.coverInk);
+    canvas.drawRect(Rect.fromLTRB(cx - 56, neckBot, cx + 56, neckBot + 2), Paint()..color = p.steelLight);
 
     // 5. Fine vertical guide & symmetric viewfinder crop marks
     canvas.drawLine(Offset(monRect.left, 0), Offset(monRect.left, deckTopL), gridPaint);
     _drawViewfinderBrackets(
       canvas,
       Rect.fromLTRB(12, 12, w - 12, h - 12),
-      Paint()..color = McastColors.steelMid..strokeWidth = 1.4,
+      Paint()..color = p.steelMid..strokeWidth = 1.4,
       12.0,
     );
   }
 
   void _paintMobileHero(Canvas canvas, Size size, Color beamHighlight, Paint gridPaint, Paint inkStroke) {
+    final p = palette;
     final w = size.width;
     final h = size.height;
     final topSafe = safePadding.top;
@@ -381,7 +394,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(w, h)
       ..lineTo(phRect.right, phRect.bottom)
       ..close();
-    _fillAndRule(canvas, fanLight, McastColors.steelLight, Paint()..color = McastColors.border..style = PaintingStyle.stroke..strokeWidth = 1.0);
+    _fillAndRule(canvas, fanLight, p.steelLight, Paint()..color = p.border..style = PaintingStyle.stroke..strokeWidth = 1.0);
 
     final fanCore = Path()
       ..moveTo(phRect.right, phRect.top + phH * 0.14)
@@ -397,7 +410,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(w, h)
       ..lineTo(phRect.right - phW * 0.25, h)
       ..close();
-    _fillAndRule(canvas, fanDark, McastColors.steelDark, inkStroke);
+    _fillAndRule(canvas, fanDark, p.steelDark, inkStroke);
 
     // 3. Lower-left architectural counter-facets anchored flush to x=0 (ZERO left white strip)
     final leftBandTop = (topSafe + 124.0).clamp(h * 0.34, h * 0.54);
@@ -407,7 +420,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(phRect.left, h)
       ..lineTo(0, h)
       ..close();
-    _fillAndRule(canvas, leftStep, McastColors.surfaceSubtle, Paint()..color = McastColors.border..style = PaintingStyle.stroke..strokeWidth = 1.0);
+    _fillAndRule(canvas, leftStep, p.surfaceSubtle, Paint()..color = p.border..style = PaintingStyle.stroke..strokeWidth = 1.0);
 
     final leftWedge = Path()
       ..moveTo(0, h - (h - leftBandTop) * 0.64)
@@ -415,7 +428,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
       ..lineTo(phRect.left, h)
       ..lineTo(0, h)
       ..close();
-    _fillAndRule(canvas, leftWedge, McastColors.ink, inkStroke);
+    _fillAndRule(canvas, leftWedge, p.coverInk, inkStroke);
 
     final leftCobalt = Path()
       ..moveTo(0, h - (h - leftBandTop) * 0.38)
@@ -425,7 +438,7 @@ class _WhitepaperHeroPainter extends CustomPainter {
     canvas.drawPath(leftCobalt, Paint()..color = beamHighlight);
 
     // Outward dashed broadcast emission rays
-    final rayPaint = Paint()..color = McastColors.steelMid..strokeWidth = 1.0;
+    final rayPaint = Paint()..color = p.steelMid..strokeWidth = 1.0;
     _drawDashedLine(canvas, phRect.topRight, Offset(w, (phRect.top - 24).clamp(0.0, h)), rayPaint, 6, 4);
     _drawDashedLine(canvas, phRect.bottomRight, Offset(w, (phRect.bottom - 8).clamp(0.0, h)), rayPaint, 6, 4);
 
@@ -447,16 +460,16 @@ class _WhitepaperHeroPainter extends CustomPainter {
     }
 
     // 4. HERO Vertical Phone Slab
-    _fillAndRule(canvas, Path()..addRect(phRect), McastColors.ink, inkStroke);
+    _fillAndRule(canvas, Path()..addRect(phRect), p.coverInk, inkStroke);
     const topPad = 14.0;
     const botPad = 12.0;
     canvas.drawRect(
       Rect.fromCenter(center: Offset(phRect.center.dx, phRect.top + topPad / 2), width: phW * 0.32, height: 3.0),
-      Paint()..color = McastColors.steelMid,
+      Paint()..color = p.steelMid,
     );
     canvas.drawRect(
       Rect.fromCenter(center: Offset(phRect.center.dx, phRect.bottom - botPad / 2), width: phW * 0.36, height: 3.0),
-      Paint()..color = McastColors.steelLight,
+      Paint()..color = p.steelLight,
     );
     final screen = Rect.fromLTRB(phRect.left + 6, phRect.top + topPad, phRect.right - 6, phRect.bottom - botPad);
     _drawScreenMotif(canvas, screen, beamHighlight, scanSweep: true);
@@ -466,21 +479,22 @@ class _WhitepaperHeroPainter extends CustomPainter {
     _drawViewfinderBrackets(
       canvas,
       Rect.fromLTRB(12, topSafe + 10, w - 12, h - 12),
-      Paint()..color = McastColors.steelMid..strokeWidth = 1.4,
+      Paint()..color = p.steelMid..strokeWidth = 1.4,
       12.0,
     );
   }
 
   @override
   void paint(Canvas canvas, Size size) {
+    final p = palette;
     final w = size.width;
     final h = size.height;
     if (w <= 0 || h <= 0) return;
 
-    canvas.drawRect(Offset.zero & size, Paint()..color = McastColors.bg);
+    canvas.drawRect(Offset.zero & size, Paint()..color = p.bg);
 
-    // Subtle deterministic paper grain strictly on matte paper base
-    final grain = Paint()..color = const Color(0x0911141A);
+    // Subtle deterministic paper grain strictly on matte base
+    final grain = Paint()..color = p.grain;
     const step = 15.0;
     for (double y = 8; y < h; y += step) {
       final shift = (((y / step).floor()) % 2) * (step / 2);
@@ -490,16 +504,16 @@ class _WhitepaperHeroPainter extends CustomPainter {
     }
 
     final gridPaint = Paint()
-      ..color = McastColors.border
+      ..color = p.border
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
     final inkStroke = Paint()
-      ..color = McastColors.borderStrong
+      ..color = p.borderStrong
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.15
       ..strokeJoin = StrokeJoin.miter;
     final Color beamHighlight =
-        accentColor == McastColors.deepOcean ? McastColors.signalBlue : accentColor;
+        accentColor == p.deepOcean ? p.signalBlue : accentColor;
 
     if (compact) {
       _paintMobileHero(canvas, size, beamHighlight, gridPaint, inkStroke);
@@ -510,7 +524,8 @@ class _WhitepaperHeroPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WhitepaperHeroPainter oldDelegate) {
-    return oldDelegate.accentColor != accentColor ||
+    return oldDelegate.palette != palette ||
+        oldDelegate.accentColor != accentColor ||
         oldDelegate.compact != compact ||
         oldDelegate.pulseProgress != pulseProgress ||
         oldDelegate.safePadding != safePadding;
@@ -703,62 +718,65 @@ class McastLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = McastColors.of(context);
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _McastLogoPainter(variant: variant)),
+      child: CustomPaint(painter: _McastLogoPainter(variant: variant, palette: palette)),
     );
   }
 }
 
 class _McastLogoPainter extends CustomPainter {
-  _McastLogoPainter({required this.variant});
+  _McastLogoPainter({required this.variant, required this.palette});
 
   final McastLogoVariant variant;
+  final McastPalette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final pSet = palette;
     final n = size.shortestSide;
     final u = n / 16.0;
     Offset p(double x, double y) => Offset(x * u, y * u);
 
-    canvas.drawRect(Offset.zero & Size(n, n), Paint()..color = Colors.white);
+    canvas.drawRect(Offset.zero & Size(n, n), Paint()..color = pSet.surface);
 
     if (variant == McastLogoVariant.pc) {
       canvas.drawRect(
         Rect.fromPoints(p(2.0, 2.4), p(14.0, 11.2)),
-        Paint()..color = McastColors.deepOcean,
+        Paint()..color = pSet.deepOcean,
       );
       canvas.drawRect(
         Rect.fromPoints(p(7.0, 11.2), p(9.0, 12.6)),
-        Paint()..color = McastColors.deepOcean,
+        Paint()..color = pSet.deepOcean,
       );
       canvas.drawRect(
         Rect.fromPoints(p(5.0, 12.6), p(11.0, 13.8)),
-        Paint()..color = McastColors.deepOcean,
+        Paint()..color = pSet.deepOcean,
       );
       canvas.drawRect(
         Rect.fromPoints(p(3.3, 3.7), p(12.7, 9.9)),
-        Paint()..color = Colors.white,
+        Paint()..color = pSet.coverScreenBg,
       );
       final light = Path()
         ..addPolygon([p(3.3, 3.7), p(7.8, 3.7), p(3.3, 8.2)], true);
-      canvas.drawPath(light, Paint()..color = McastColors.steelLight);
+      canvas.drawPath(light, Paint()..color = pSet.steelLight);
       final cobalt = Path()
         ..addPolygon([p(8.8, 3.7), p(12.7, 3.7), p(12.7, 9.9), p(5.4, 9.9)], true);
       canvas.drawPath(cobalt, Paint()..color = const Color(0xFF2E6BFF));
     } else {
       canvas.drawRect(
         Rect.fromPoints(p(4.4, 1.8), p(11.6, 14.2)),
-        Paint()..color = McastColors.ink,
+        Paint()..color = pSet.ink,
       );
       canvas.drawRect(
         Rect.fromPoints(p(5.6, 3.2), p(10.4, 12.6)),
-        Paint()..color = Colors.white,
+        Paint()..color = pSet.coverScreenBg,
       );
       final light = Path()
         ..addPolygon([p(5.6, 3.2), p(8.8, 3.2), p(5.6, 6.4)], true);
-      canvas.drawPath(light, Paint()..color = McastColors.steelLight);
+      canvas.drawPath(light, Paint()..color = pSet.steelLight);
       final cobalt = Path()
         ..addPolygon([p(8.2, 3.2), p(10.4, 3.2), p(10.4, 12.6), p(6.4, 12.6)], true);
       canvas.drawPath(cobalt, Paint()..color = const Color(0xFF2E6BFF));
@@ -767,7 +785,7 @@ class _McastLogoPainter extends CustomPainter {
     canvas.drawRect(
       Rect.fromLTWH(0.5, 0.5, n - 1.0, n - 1.0),
       Paint()
-        ..color = McastColors.borderStrong
+        ..color = pSet.borderStrong
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0,
     );
@@ -775,5 +793,5 @@ class _McastLogoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _McastLogoPainter oldDelegate) =>
-      oldDelegate.variant != variant;
+      oldDelegate.variant != variant || oldDelegate.palette != palette;
 }
