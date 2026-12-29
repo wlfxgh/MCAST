@@ -1,7 +1,15 @@
 //! Shared protocol constants, feature option bits, control message builders and byte helpers.
 
 pub const PORT: u16 = 27300;
+pub const DISCOVERY_PORT: u16 = 27301;
 pub const CLIP_MAX: usize = 64 * 1024;
+
+/// Transport modes shared across PC and Android clients.
+pub mod mode {
+    pub const DIRECT: u8 = 0;
+    pub const LAN: u8 = 1;
+    pub const HOTSPOT: u8 = 2;
+}
 
 /// Feature switches controlled from the PC and mirrored to the phone.
 pub mod opt {
@@ -43,6 +51,11 @@ pub mod ctl {
     pub const PHONE_OWNER: u8 = 1;
     pub const PC_OWNER: u8 = 2;
     pub const PHONE_OWNER_5G: u8 = 3;
+
+    pub const LINK_PC_P2P: u8 = 0;
+    pub const LINK_PHONE_P2P: u8 = 1;
+    pub const LINK_LAN: u8 = 2;
+    pub const LINK_HOTSPOT: u8 = 3;
 
     pub const COPY: u8 = 1;
     pub const CUT: u8 = 2;

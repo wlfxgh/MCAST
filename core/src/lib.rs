@@ -4,6 +4,7 @@ pub mod audio;
 pub mod discovery;
 mod fec;
 pub mod file;
+pub mod lan;
 pub mod pairing;
 pub mod protocol;
 pub mod session;
@@ -11,8 +12,9 @@ pub mod video;
 
 pub use audio::AudioChunk;
 pub use file::{FileStatus, FileUpdate};
+pub use lan::LanPacket;
 pub use pairing::{PairId, Role, TrustedPeer, pair_id, pair_id_short_hex};
-pub use protocol::{CLIP_MAX, PORT, ctl, opt, random_bytes};
+pub use protocol::{CLIP_MAX, DISCOVERY_PORT, PORT, ctl, mode, opt, random_bytes};
 pub use session::{Command, Config, Event, Session, Stats};
 pub use video::Frame;
 
@@ -315,5 +317,45 @@ mod tests {
         drop(pc);
         drop(phone);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn session_unspecified_bind_pairs_and_streams() {
+        let (a, ap) = key(11);
+        let (b, bp) = key(12);
+        let pid = pair_id(&ap, &bp);
+        let pc = Session::start(Config {
+            role: Role::Pc,
+            local: "0.0.0.0:29170".parse().unwrap(),
+            peer: "127.0.0.1:29171".parse().unwrap(),
+            identity: ap,
+            trusted: vec![],
+            file_recv_dir: None,
+        })
+        .unwrap();
+        let phone = Session::start(Config {
+            role: Role::Phone,
+            local: "0.0.0.0:29171".parse().unwrap(),
+            peer: "127.0.0.1:29170".parse().unwrap(),
+            identity: bp,
+            trusted: vec![],
+            file_recv_dir: None,
+        })
+        .unwrap();
+        let (p1, p2, paired) = connect(&pc, &phone, &a, &b, false).unwrap();
+        assert!(paired);
+        assert_eq!(p1, pid);
+        assert_eq!(p2, pid);
+        pc.send(Command::Control(ctl::action(ctl::HOME)));
+        let end = Instant::now() + Duration::from_secs(2);
+        let mut got = false;
+        while Instant::now() < end && !got {
+            if let Some(Event::Control(c)) = phone.recv(Duration::from_millis(20)) {
+                if c == ctl::action(ctl::HOME) {
+                    got = true;
+                }
+            }
+        }
+        assert!(got, "phone should receive control over 0.0.0.0-bound session");
     }
 }

@@ -135,8 +135,17 @@ impl Session {
         sock.bind(&cfg.local.into())?;
         let sock: UdpSocket = sock.into();
         sock.set_read_timeout(Some(Duration::from_millis(1)))?;
-        let wake_to = sock.local_addr()?;
-        let wake = UdpSocket::bind(SocketAddr::new(cfg.local.ip(), 0))?;
+        let local_addr = sock.local_addr()?;
+        let wake_ip = if local_addr.ip().is_unspecified() {
+            match local_addr.ip() {
+                std::net::IpAddr::V4(_) => std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+                std::net::IpAddr::V6(_) => std::net::IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+            }
+        } else {
+            local_addr.ip()
+        };
+        let wake_to = SocketAddr::new(wake_ip, local_addr.port());
+        let wake = UdpSocket::bind(SocketAddr::new(wake_ip, 0))?;
         let (ctx, crx) = mpsc::channel();
         let (etx, erx) = mpsc::channel();
         let thread = std::thread::Builder::new().name("mcast-session".into()).spawn(move || {
