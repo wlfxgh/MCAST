@@ -23,6 +23,7 @@ class MainActivity : FlutterActivity() {
         private const val PREFS_NAME = "mcast_prefs"
         private const val KEY_MODE = "transportMode"
         private const val KEY_MANUAL_IP = "manualIp"
+        private const val KEY_THEME_MODE = "themeMode"
         private const val REQ_PERMISSIONS = 1
         private const val REQ_CAPTURE = 2
         private const val REQ_PICK_FILE = 3
@@ -36,6 +37,7 @@ class MainActivity : FlutterActivity() {
     private fun prefs() = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
     private fun savedMode(): Int = prefs().getInt(KEY_MODE, 0).coerceIn(0, 2)
     private fun savedManualIp(): String = prefs().getString(KEY_MANUAL_IP, "") ?: ""
+    private fun savedThemeMode(): Int = prefs().getInt(KEY_THEME_MODE, 0).coerceIn(0, 2)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -102,6 +104,12 @@ class MainActivity : FlutterActivity() {
                     emitState()
                     result.success(null)
                 }
+                "setThemeMode" -> {
+                    val tm = (call.argument<Int>("mode") ?: 0).coerceIn(0, 2)
+                    prefs().edit().putInt(KEY_THEME_MODE, tm).apply()
+                    emitState()
+                    result.success(null)
+                }
                 "startHotspot" -> {
                     startHotspotFlow()
                     result.success(null)
@@ -163,6 +171,7 @@ class MainActivity : FlutterActivity() {
             "fileStatus" to CastService.fileStatus,
             "transportMode" to savedMode(),
             "manualIp" to savedManualIp(),
+            "themeMode" to savedThemeMode(),
             "hotspotActive" to CastService.hotspotActive,
             "hotspotSsid" to CastService.hotspotSsid,
             "hotspotPass" to CastService.hotspotPass,

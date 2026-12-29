@@ -147,8 +147,12 @@ void main() {
     addTearDown(() {
       messenger.setMockMethodCallHandler(methodChannel, null);
       messenger.setMockMethodCallHandler(eventChannel, null);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
     });
 
+    tester.view.physicalSize = const Size(423, 986);
+    tester.view.devicePixelRatio = 1.0;
     await tester.pumpWidget(const McastMobileApp());
     await tester.pump();
     await tester.ensureVisible(find.byKey(const ValueKey('mobile-about-btn')));
@@ -209,8 +213,12 @@ void main() {
     addTearDown(() {
       messenger.setMockMethodCallHandler(methodChannel, null);
       messenger.setMockMethodCallHandler(eventChannel, null);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
     });
 
+    tester.view.physicalSize = const Size(423, 986);
+    tester.view.devicePixelRatio = 1.0;
     await tester.pumpWidget(const McastMobileApp());
     await tester.pump();
     await tester.ensureVisible(find.byKey(const ValueKey('mobile-mode-1')));
@@ -296,8 +304,12 @@ void main() {
     addTearDown(() {
       messenger.setMockMethodCallHandler(methodChannel, null);
       messenger.setMockMethodCallHandler(eventChannel, null);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
     });
 
+    tester.view.physicalSize = const Size(423, 986);
+    tester.view.devicePixelRatio = 1.0;
     await tester.pumpWidget(const McastMobileApp());
     await tester.pump();
     await tester.ensureVisible(find.byKey(const ValueKey('mobile-hotspot-start')));
@@ -316,5 +328,76 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mobile-hotspot-stop')));
     await tester.pump();
     expect(calls, contains('stopHotspot'));
+  });
+
+  testWidgets('mobile theme switcher toggles light/dark/system and renders dark mode cleanly', (tester) async {
+    const methodChannel = MethodChannel('mcast/mobile');
+    const eventChannel = MethodChannel('mcast/mobile_events');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+    final setThemes = <int>[];
+    messenger.setMockMethodCallHandler(methodChannel, (call) async {
+      if (call.method == 'getState') {
+        return <String, Object>{
+          'state': 0,
+          'status': '未连接',
+          'stats': '',
+          'controlEnabled': true,
+          'audioGranted': true,
+          'pairIdShort': '',
+          'fileStatus': '',
+          'transportMode': 1,
+          'manualIp': '',
+          'themeMode': 0,
+          'hotspotActive': false,
+          'hotspotSsid': '',
+          'hotspotPass': '',
+          'hotspotError': '',
+        };
+      }
+      if (call.method == 'setThemeMode') {
+        setThemes.add((call.arguments as Map<Object?, Object?>)['mode'] as int);
+      }
+      return null;
+    });
+    messenger.setMockMethodCallHandler(eventChannel, (call) async => null);
+
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(methodChannel, null);
+      messenger.setMockMethodCallHandler(eventChannel, null);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    tester.view.physicalSize = const Size(423, 986);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(const McastMobileApp());
+    await tester.pump();
+
+    expect(find.text('外观主题'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('mobile-theme-1')));
+    await tester.tap(find.byKey(const ValueKey('mobile-theme-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('mobile-theme-2')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Also open built-in IPv4 keypad in dark mode and ensure zero exceptions.
+    await tester.ensureVisible(find.byKey(const ValueKey('mobile-manual-ip-btn')));
+    await tester.tap(find.byKey(const ValueKey('mobile-manual-ip-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('手动输入电脑 IP'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ip-clear-auto')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    await tester.ensureVisible(find.byKey(const ValueKey('mobile-theme-0')));
+    await tester.tap(find.byKey(const ValueKey('mobile-theme-0')));
+    await tester.pump();
+
+    expect(setThemes, [1, 2, 0]);
+    expect(tester.takeException(), isNull);
   });
 }

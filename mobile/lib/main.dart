@@ -6,19 +6,23 @@ import 'package:mcast_shared/mcast_shared.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      systemNavigationBarColor: McastColors.bg,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-  );
   runApp(const McastMobileApp());
 }
 
-class McastMobileApp extends StatelessWidget {
+class McastMobileApp extends StatefulWidget {
   const McastMobileApp({super.key});
+
+  @override
+  State<McastMobileApp> createState() => _McastMobileAppState();
+}
+
+class _McastMobileAppState extends State<McastMobileApp> {
+  ThemeMode _themeMode = ThemeMode.system;
+
+  void _setThemeMode(ThemeMode next) {
+    if (_themeMode == next) return;
+    setState(() => _themeMode = next);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +30,9 @@ class McastMobileApp extends StatelessWidget {
       title: 'MCAST',
       debugShowCheckedModeBanner: false,
       theme: mcastTheme(),
-      home: const MobileHomePage(),
+      darkTheme: mcastDarkTheme(),
+      themeMode: _themeMode,
+      home: MobileHomePage(onThemeModeChanged: _setThemeMode),
     );
   }
 }
@@ -42,6 +48,7 @@ class _MobileState {
     this.fileStatus = '',
     this.transportMode = McastTransportMode.direct,
     this.manualIp = '',
+    this.themeMode = McastThemeMode.system,
     this.hotspotActive = false,
     this.hotspotSsid = '',
     this.hotspotPass = '',
@@ -57,6 +64,7 @@ class _MobileState {
   final String fileStatus;
   final int transportMode;
   final String manualIp;
+  final int themeMode;
   final bool hotspotActive;
   final String hotspotSsid;
   final String hotspotPass;
@@ -79,6 +87,7 @@ class _MobileState {
       fileStatus: (map['fileStatus'] as String?) ?? '',
       transportMode: (map['transportMode'] as int?) ?? McastTransportMode.direct,
       manualIp: (map['manualIp'] as String?) ?? '',
+      themeMode: (map['themeMode'] as int?) ?? McastThemeMode.system,
       hotspotActive: (map['hotspotActive'] as bool?) ?? false,
       hotspotSsid: (map['hotspotSsid'] as String?) ?? '',
       hotspotPass: (map['hotspotPass'] as String?) ?? '',
@@ -88,7 +97,9 @@ class _MobileState {
 }
 
 class MobileHomePage extends StatefulWidget {
-  const MobileHomePage({super.key});
+  const MobileHomePage({super.key, this.onThemeModeChanged});
+
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
 
   @override
   State<MobileHomePage> createState() => _MobileHomePageState();
@@ -115,12 +126,16 @@ class _MobileHomePageState extends State<MobileHomePage> {
 
   void _applyState(_MobileState next) {
     if (!mounted) return;
+    final prevTheme = _state.themeMode;
     setState(() {
       _state = next;
       if (!next.needsCode && _code.isNotEmpty) {
         _code = '';
       }
     });
+    if (next.themeMode != prevTheme) {
+      widget.onThemeModeChanged?.call(McastThemeMode.toFlutterThemeMode(next.themeMode));
+    }
   }
 
   Future<void> _loadInitial() async {
@@ -189,6 +204,30 @@ class _MobileHomePageState extends State<MobileHomePage> {
     if (!_state.isIdle || _state.transportMode == mode) return;
     HapticFeedback.selectionClick();
     await _method.invokeMethod('setTransportMode', {'mode': mode});
+  }
+
+  Future<void> _setThemeMode(int mode) async {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _state = _MobileState(
+        state: _state.state,
+        status: _state.status,
+        stats: _state.stats,
+        controlEnabled: _state.controlEnabled,
+        audioGranted: _state.audioGranted,
+        pairIdShort: _state.pairIdShort,
+        fileStatus: _state.fileStatus,
+        transportMode: _state.transportMode,
+        manualIp: _state.manualIp,
+        themeMode: mode,
+        hotspotActive: _state.hotspotActive,
+        hotspotSsid: _state.hotspotSsid,
+        hotspotPass: _state.hotspotPass,
+        hotspotError: _state.hotspotError,
+      );
+    });
+    widget.onThemeModeChanged?.call(McastThemeMode.toFlutterThemeMode(mode));
+    await _method.invokeMethod('setThemeMode', {'mode': mode});
   }
 
   Future<void> _toggleHotspot() async {
@@ -265,15 +304,16 @@ class _MobileHomePageState extends State<MobileHomePage> {
           }
 
           final validIp = draft.trim().isNotEmpty && _isValidIpv4(draft);
+          final p = McastColors.of(ctx);
 
           return Dialog(
             backgroundColor: Colors.transparent,
             insetPadding: const EdgeInsets.symmetric(horizontal: 22),
             child: Container(
               decoration: BoxDecoration(
-                color: McastColors.surface,
+                color: p.surface,
                 borderRadius: BorderRadius.zero,
-                border: Border.all(color: McastColors.borderStrong, width: 1.2),
+                border: Border.all(color: p.borderStrong, width: 1.2),
               ),
               clipBehavior: Clip.antiAlias,
               child: Column(
@@ -289,22 +329,22 @@ class _MobileHomePageState extends State<MobileHomePage> {
                       children: [
                         Row(
                           children: [
-                            const Text(
+                            Text(
                               '手动输入电脑 IP',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
-                                color: McastColors.ink,
+                                color: p.ink,
                               ),
                             ),
                             const Spacer(),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: validIp ? const Color(0xFFE7F5F1) : McastColors.bg,
+                                color: validIp ? p.okSurface : p.bg,
                                 borderRadius: BorderRadius.circular(2),
                                 border: Border.all(
-                                  color: validIp ? McastColors.ok : McastColors.border,
+                                  color: validIp ? p.ok : p.border,
                                   width: 1,
                                 ),
                               ),
@@ -313,7 +353,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
-                                  color: validIp ? McastColors.ok : McastColors.textMuted,
+                                  color: validIp ? p.ok : p.textMuted,
                                   fontFamily: validIp ? null : 'monospace',
                                 ),
                               ),
@@ -326,10 +366,10 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           alignment: Alignment.centerLeft,
                           decoration: BoxDecoration(
-                            color: McastColors.bg,
+                            color: p.bg,
                             borderRadius: BorderRadius.circular(McastRadius.sm),
                             border: Border.all(
-                              color: err.isNotEmpty ? McastColors.danger : McastColors.deepOcean,
+                              color: err.isNotEmpty ? p.danger : p.deepOcean,
                               width: 1.5,
                             ),
                           ),
@@ -342,7 +382,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                               fontSize: draft.isEmpty ? 14 : 20,
                               fontWeight: FontWeight.w800,
                               fontFamily: draft.isEmpty ? null : 'monospace',
-                              color: draft.isEmpty ? McastColors.textMuted : McastColors.ink,
+                              color: draft.isEmpty ? p.textMuted : p.ink,
                             ),
                           ),
                         ),
@@ -350,10 +390,10 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           const SizedBox(height: 5),
                           Text(
                             err,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
-                              color: McastColors.danger,
+                              color: p.danger,
                             ),
                           ),
                         ],
@@ -418,13 +458,13 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   height: 44,
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
-                                    color: McastColors.surface,
+                                    color: p.surface,
                                     borderRadius: BorderRadius.circular(McastRadius.sm),
-                                    border: Border.all(color: McastColors.borderStrong, width: 1),
+                                    border: Border.all(color: p.borderStrong, width: 1),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     '恢复自动',
-                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: McastColors.ink),
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.ink),
                                   ),
                                 ),
                               ),
@@ -447,13 +487,13 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   height: 44,
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
-                                    color: McastColors.deepOcean,
+                                    color: p.deepOcean,
                                     borderRadius: BorderRadius.circular(McastRadius.sm),
-                                    border: Border.all(color: McastColors.ink, width: 1),
+                                    border: Border.all(color: p.buttonBorderStrong, width: 1),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     '确认',
-                                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.white),
+                                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.onAction),
                                   ),
                                 ),
                               ),
@@ -475,121 +515,124 @@ class _MobileHomePageState extends State<MobileHomePage> {
   void _showAboutDialog() {
     showDialog<void>(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-        child: Container(
-          decoration: BoxDecoration(
-            color: McastColors.surface,
-            borderRadius: BorderRadius.zero,
-            border: Border.all(color: McastColors.borderStrong, width: 1.2),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const FacetAccentStrip(height: 4),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        const McastLogo(size: 36, variant: McastLogoVariant.mobile),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              McastMeta.appName,
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.6,
-                                color: McastColors.ink,
-                                height: 1.05,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: McastColors.deepOcean,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                              child: const Text(
-                                'v${McastMeta.version}',
+      builder: (ctx) {
+        final p = McastColors.of(ctx);
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Container(
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.zero,
+              border: Border.all(color: p.borderStrong, width: 1.2),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const FacetAccentStrip(height: 4),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const McastLogo(size: 36, variant: McastLogoVariant.mobile),
+                          const SizedBox(width: 12),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                McastMeta.appName,
                                 style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                  fontFamily: 'monospace',
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.6,
+                                  color: p.ink,
+                                  height: 1.05,
                                 ),
                               ),
+                              const SizedBox(height: 4),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: p.deepOcean,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                                child: Text(
+                                  'v${McastMeta.version}',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.onAction,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      TactilePress(
+                        scale: 0.96,
+                        onTap: () => _method.invokeMethod(
+                          'openUrl',
+                          {'url': McastMeta.releasesUrl},
+                        ),
+                        child: ChamferPanel(
+                          key: const ValueKey('mobile-open-releases'),
+                          height: 46,
+                          cut: 10,
+                          fillColor: p.deepOcean,
+                          borderColor: p.buttonBorderStrong,
+                          borderWidth: 1.1,
+                          spliceColor: p.signalBlue,
+                          spliceWidth: 26,
+                          child: Text(
+                            '前往发布页',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                              color: p.onAction,
                             ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    TactilePress(
-                      scale: 0.96,
-                      onTap: () => _method.invokeMethod(
-                        'openUrl',
-                        {'url': McastMeta.releasesUrl},
-                      ),
-                      child: const ChamferPanel(
-                        key: ValueKey('mobile-open-releases'),
-                        height: 46,
-                        cut: 10,
-                        fillColor: McastColors.deepOcean,
-                        borderColor: McastColors.ink,
-                        borderWidth: 1.1,
-                        spliceColor: McastColors.signalBlue,
-                        spliceWidth: 26,
-                        child: Text(
-                          '前往发布页',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.8,
-                            color: Colors.white,
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    TactilePress(
-                      scale: 0.96,
-                      onTap: () => Navigator.of(ctx).pop(),
-                      child: Container(
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: McastColors.surface,
-                          borderRadius: BorderRadius.circular(McastRadius.sm),
-                          border: Border.all(color: McastColors.borderStrong, width: 1),
-                        ),
-                        child: const Text(
-                          '关闭',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: McastColors.ink,
+                      const SizedBox(height: 8),
+                      TactilePress(
+                        scale: 0.96,
+                        onTap: () => Navigator.of(ctx).pop(),
+                        child: Container(
+                          height: 40,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: p.surface,
+                            borderRadius: BorderRadius.circular(McastRadius.sm),
+                            border: Border.all(color: p.borderStrong, width: 1),
+                          ),
+                          child: Text(
+                            '关闭',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: p.ink,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -600,17 +643,17 @@ class _MobileHomePageState extends State<MobileHomePage> {
     return '断开连接';
   }
 
-  Color _accentPigment() {
-    if (_state.isCasting) return McastColors.ok;
-    if (_state.needsCode) return McastColors.warn;
-    return McastColors.deepOcean;
+  Color _accentPigment(McastPalette p) {
+    if (_state.isCasting) return p.ok;
+    if (_state.needsCode) return p.warn;
+    return p.deepOcean;
   }
 
-  Color _stripeColor() {
-    if (_state.isCasting) return McastColors.ok;
-    if (_state.needsCode) return McastColors.warn;
-    if (_state.isReady || _state.isLinking) return McastColors.deepOcean;
-    return McastColors.steelMid;
+  Color _stripeColor(McastPalette p) {
+    if (_state.isCasting) return p.ok;
+    if (_state.needsCode) return p.warn;
+    if (_state.isReady || _state.isLinking) return p.deepOcean;
+    return p.steelMid;
   }
 
   String _statusLabel() {
@@ -621,21 +664,21 @@ class _MobileHomePageState extends State<MobileHomePage> {
     return '未连接';
   }
 
-  ({Color fill, Color splice, String icon}) _actionStyle() {
+  ({Color fill, Color splice, String icon}) _actionStyle(McastPalette p) {
     if (_state.isIdle) {
-      return (fill: McastColors.ink, splice: McastColors.signalBlue, icon: 'cast-link');
+      return (fill: p.actionFill, splice: p.signalBlue, icon: 'cast-link');
     }
     if (_state.isReady || _state.needsCode) {
       return (
-        fill: McastColors.deepOcean,
-        splice: McastColors.signalBlue,
+        fill: p.deepOcean,
+        splice: p.signalBlue,
         icon: _state.needsCode ? 'protect' : 'phone',
       );
     }
-    return (fill: McastColors.danger, splice: McastColors.ink, icon: 'power');
+    return (fill: p.danger, splice: p.coverInk, icon: 'power');
   }
 
-  Widget _buildUpperStage(EdgeInsets pad, Color pigment, Color stripe) {
+  Widget _buildUpperStage(McastPalette p, EdgeInsets pad, Color pigment, Color stripe) {
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -656,18 +699,18 @@ class _MobileHomePageState extends State<MobileHomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  McastLogo(size: 28, variant: McastLogoVariant.mobile),
-                  SizedBox(width: 10),
+                  const McastLogo(size: 28, variant: McastLogoVariant.mobile),
+                  const SizedBox(width: 10),
                   Text(
                     'MCAST',
                     style: TextStyle(
                       fontSize: 30,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 2.0,
-                      color: McastColors.ink,
+                      color: p.ink,
                     ),
                   ),
                 ],
@@ -675,9 +718,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
               const SizedBox(height: 10),
               Container(
                 decoration: BoxDecoration(
-                  color: McastColors.surface,
+                  color: p.surface,
                   borderRadius: BorderRadius.circular(McastRadius.sm),
-                  border: Border.all(color: McastColors.borderStrong, width: 1),
+                  border: Border.all(color: p.borderStrong, width: 1),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: IntrinsicHeight(
@@ -696,10 +739,10 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           child: Text(
                             _statusLabel(),
                             key: ValueKey(_statusLabel()),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: McastColors.ink,
+                              color: p.ink,
                             ),
                           ),
                         ),
@@ -724,9 +767,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
                 key: ValueKey('${_state.state}-${_state.status}'),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 decoration: BoxDecoration(
-                  color: McastColors.surface,
+                  color: p.surface,
                   borderRadius: BorderRadius.circular(McastRadius.sm),
-                  border: Border.all(color: McastColors.borderStrong, width: 1),
+                  border: Border.all(color: p.borderStrong, width: 1),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -735,20 +778,20 @@ class _MobileHomePageState extends State<MobileHomePage> {
                     if (!_state.isIdle)
                       Text(
                         _state.status,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: McastColors.ink,
+                          color: p.ink,
                         ),
                       ),
                     if (_state.stats.isNotEmpty) ...[
                       if (!_state.isIdle) const SizedBox(height: 5),
                       Text(
                         _state.stats,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: McastColors.textSecondary,
+                          color: p.textSecondary,
                           fontFamily: 'monospace',
                           height: 1.35,
                         ),
@@ -763,8 +806,8 @@ class _MobileHomePageState extends State<MobileHomePage> {
     );
   }
 
-  Widget _buildControlDeck(double width) {
-    final action = _actionStyle();
+  Widget _buildControlDeck(McastPalette p, double width) {
+    final action = _actionStyle(p);
     final canClearPair = _state.pairIdShort.isNotEmpty && _state.isIdle;
     final narrow = width < 340;
 
@@ -779,7 +822,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
             children: [
               // Primary chamfered button band + transport mode switcher
               Container(
-                color: McastColors.surface,
+                color: p.surface,
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -787,15 +830,15 @@ class _MobileHomePageState extends State<MobileHomePage> {
                     Container(
                       height: 36,
                       decoration: BoxDecoration(
-                        color: McastColors.bg,
+                        color: p.bg,
                         borderRadius: BorderRadius.circular(McastRadius.sm),
-                        border: Border.all(color: McastColors.borderStrong, width: 1),
+                        border: Border.all(color: p.borderStrong, width: 1),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: Row(
                         children: [
                           for (int i = 0; i < McastTransportMode.items.length; i++) ...[
-                            if (i > 0) Container(width: 1, color: McastColors.border),
+                            if (i > 0) Container(width: 1, color: p.border),
                             Expanded(
                               child: GestureDetector(
                                 key: ValueKey('mobile-mode-${McastTransportMode.items[i].value}'),
@@ -807,8 +850,8 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   duration: const Duration(milliseconds: 140),
                                   alignment: Alignment.center,
                                   color: _state.transportMode == McastTransportMode.items[i].value
-                                      ? McastColors.deepOcean
-                                      : McastColors.surface,
+                                      ? p.deepOcean
+                                      : p.surface,
                                   child: Text(
                                     McastTransportMode.items[i].shortLabel,
                                     maxLines: 1,
@@ -817,8 +860,8 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
                                       color: _state.transportMode == McastTransportMode.items[i].value
-                                          ? Colors.white
-                                          : (_state.isIdle ? McastColors.ink : McastColors.textMuted),
+                                          ? p.onAction
+                                          : (_state.isIdle ? p.ink : p.textMuted),
                                     ),
                                   ),
                                 ),
@@ -836,22 +879,22 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         height: 68,
                         cut: 14,
                         fillColor: action.fill,
-                        borderColor: McastColors.ink,
+                        borderColor: p.buttonBorderStrong,
                         borderWidth: 1.2,
                         spliceColor: action.splice,
                         spliceWidth: 34,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            IconParkIcon(action.icon, size: 22, color: Colors.white),
+                            IconParkIcon(action.icon, size: 22, color: p.onAction),
                             const SizedBox(width: 10),
                             Text(
                               _primaryLabel(),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 17.5,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 1.2,
-                                color: Colors.white,
+                                color: p.onAction,
                               ),
                             ),
                           ],
@@ -862,26 +905,26 @@ class _MobileHomePageState extends State<MobileHomePage> {
                 ),
               ),
 
-              Container(height: 1, color: McastColors.border),
+              Container(height: 1, color: p.border),
 
               // Open, directly visible device & permission controls docked to bottom edge
               Container(
-                color: McastColors.bg,
+                color: p.bg,
                 padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
                       children: [
-                        Container(width: 8, height: 4, color: McastColors.ink),
+                        Container(width: 8, height: 4, color: p.ink),
                         const SizedBox(width: 7),
-                        const Text(
+                        Text(
                           '设备与权限',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.6,
-                            color: McastColors.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                         const Spacer(),
@@ -892,21 +935,21 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             key: const ValueKey('mobile-about-btn'),
                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                             decoration: BoxDecoration(
-                              color: McastColors.surface,
+                              color: p.surface,
                               borderRadius: BorderRadius.circular(McastRadius.sm),
-                              border: Border.all(color: McastColors.borderStrong, width: 1),
+                              border: Border.all(color: p.borderStrong, width: 1),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                IconParkIcon('about', size: 13, color: McastColors.ink),
-                                SizedBox(width: 5),
+                                IconParkIcon('about', size: 13, color: p.ink),
+                                const SizedBox(width: 5),
                                 Text(
                                   '关于',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
-                                    color: McastColors.ink,
+                                    color: p.ink,
                                   ),
                                 ),
                               ],
@@ -957,13 +1000,81 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         ],
                       ),
                     const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+                      decoration: BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(McastRadius.sm),
+                        border: Border.all(color: p.borderStrong, width: 1),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(width: 4, height: 14, color: p.deepOcean),
+                          const SizedBox(width: 8),
+                          Text(
+                            '外观主题',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: p.ink,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: p.bg,
+                                borderRadius: BorderRadius.circular(McastRadius.sm),
+                                border: Border.all(color: p.borderStrong, width: 1),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Row(
+                                children: [
+                                  for (int i = 0; i < McastThemeMode.items.length; i++) ...[
+                                    if (i > 0) Container(width: 1, color: p.border),
+                                    Expanded(
+                                      child: GestureDetector(
+                                        key: ValueKey('mobile-theme-${McastThemeMode.items[i].value}'),
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () => _setThemeMode(McastThemeMode.items[i].value),
+                                        child: AnimatedContainer(
+                                          duration: const Duration(milliseconds: 120),
+                                          alignment: Alignment.center,
+                                          color: _state.themeMode == McastThemeMode.items[i].value
+                                              ? p.deepOcean
+                                              : p.surface,
+                                          child: Text(
+                                            McastThemeMode.items[i].label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: _state.themeMode == McastThemeMode.items[i].value
+                                                  ? p.onAction
+                                                  : p.ink,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     if (_state.transportMode != McastTransportMode.direct && _state.isIdle) ...[
                       Container(
                         padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
                         decoration: BoxDecoration(
-                          color: McastColors.surface,
+                          color: p.surface,
                           borderRadius: BorderRadius.circular(McastRadius.sm),
-                          border: Border.all(color: McastColors.borderStrong, width: 1),
+                          border: Border.all(color: p.borderStrong, width: 1),
                         ),
                         child: Row(
                           children: [
@@ -971,12 +1082,12 @@ class _MobileHomePageState extends State<MobileHomePage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
+                                  Text(
                                     '目标电脑 IP',
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
-                                      color: McastColors.textMuted,
+                                      color: p.textMuted,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -987,7 +1098,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                     style: TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w700,
-                                      color: McastColors.ink,
+                                      color: p.ink,
                                       fontFamily: _state.manualIp.isNotEmpty ? 'monospace' : null,
                                     ),
                                   ),
@@ -1003,16 +1114,16 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 padding: const EdgeInsets.symmetric(horizontal: 12),
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: McastColors.bg,
+                                  color: p.bg,
                                   borderRadius: BorderRadius.circular(McastRadius.sm),
-                                  border: Border.all(color: McastColors.borderStrong, width: 1),
+                                  border: Border.all(color: p.borderStrong, width: 1),
                                 ),
-                                child: const Text(
+                                child: Text(
                                   '手动 IP',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
-                                    color: McastColors.ink,
+                                    color: p.ink,
                                   ),
                                 ),
                               ),
@@ -1039,28 +1150,28 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         child: Container(
                           height: 60,
                           decoration: BoxDecoration(
-                            color: McastColors.surface,
+                            color: p.surface,
                             borderRadius: BorderRadius.circular(McastRadius.sm),
-                            border: Border.all(color: McastColors.borderStrong, width: 1),
+                            border: Border.all(color: p.borderStrong, width: 1),
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: Row(
                             children: [
-                              Container(width: 4, color: McastColors.deepOcean),
+                              Container(width: 4, color: p.deepOcean),
                               const SizedBox(width: 12),
-                              const IconParkIcon('file-transfer', size: 20, color: McastColors.ink),
+                              IconParkIcon('file-transfer', size: 20, color: p.ink),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       '发送文件到电脑',
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w700,
-                                        color: McastColors.ink,
+                                        color: p.ink,
                                       ),
                                     ),
                                     const SizedBox(height: 2),
@@ -1070,9 +1181,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                           : '接收文件自动保存至 Download/MCAST',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11.5,
-                                        color: McastColors.textSecondary,
+                                        color: p.textSecondary,
                                         fontWeight: FontWeight.w500,
                                       ),
                                     ),
@@ -1089,9 +1200,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
                     Container(
                       height: 60,
                       decoration: BoxDecoration(
-                        color: McastColors.surface,
+                        color: p.surface,
                         borderRadius: BorderRadius.circular(McastRadius.sm),
-                        border: Border.all(color: McastColors.borderStrong, width: 1),
+                        border: Border.all(color: p.borderStrong, width: 1),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: Row(
@@ -1099,9 +1210,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           AnimatedContainer(
                             duration: const Duration(milliseconds: 180),
                             width: 4,
-                            color: _state.pairIdShort.isNotEmpty
-                                ? McastColors.ok
-                                : McastColors.steelMid,
+                            color: _state.pairIdShort.isNotEmpty ? p.ok : p.steelMid,
                           ),
                           Expanded(
                             child: Padding(
@@ -1110,11 +1219,11 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
+                                  Text(
                                     '已配对电脑',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: McastColors.textMuted,
+                                      color: p.textMuted,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -1126,9 +1235,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
-                                      color: _state.pairIdShort.isNotEmpty
-                                          ? McastColors.ink
-                                          : McastColors.textSecondary,
+                                      color: _state.pairIdShort.isNotEmpty ? p.ink : p.textSecondary,
                                       fontFamily: _state.pairIdShort.isNotEmpty ? 'monospace' : null,
                                     ),
                                   ),
@@ -1148,12 +1255,10 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 padding: const EdgeInsets.symmetric(horizontal: 14),
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: canClearPair
-                                      ? McastColors.danger
-                                      : McastColors.surfaceSubtle,
+                                  color: canClearPair ? p.danger : p.surfaceSubtle,
                                   borderRadius: BorderRadius.circular(McastRadius.sm),
                                   border: Border.all(
-                                    color: canClearPair ? McastColors.danger : McastColors.border,
+                                    color: canClearPair ? p.danger : p.border,
                                     width: 1,
                                   ),
                                 ),
@@ -1162,7 +1267,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
-                                    color: canClearPair ? Colors.white : McastColors.textMuted,
+                                    color: canClearPair ? Colors.white : p.textMuted,
                                   ),
                                 ),
                               ),
@@ -1181,7 +1286,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
     );
   }
 
-  Widget _buildPairingDeck(double width) {
+  Widget _buildPairingDeck(McastPalette p, double width) {
     final slotGap = width < 340 ? 6.0 : 8.0;
     final ready = _code.length == 6;
 
@@ -1208,7 +1313,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 540),
           child: Container(
-            color: McastColors.surface,
+            color: p.surface,
             padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1216,15 +1321,15 @@ class _MobileHomePageState extends State<MobileHomePage> {
               children: [
                 Row(
                   children: [
-                    Container(width: 8, height: 4, color: McastColors.warn),
+                    Container(width: 8, height: 4, color: p.warn),
                     const SizedBox(width: 7),
-                    const Text(
+                    Text(
                       '输入 6 位配对码',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.6,
-                        color: McastColors.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                     const Spacer(),
@@ -1234,7 +1339,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         fontFamily: 'monospace',
-                        color: ready ? McastColors.deepOcean : McastColors.textMuted,
+                        color: ready ? p.deepOcean : p.textMuted,
                       ),
                     ),
                   ],
@@ -1250,12 +1355,12 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           duration: const Duration(milliseconds: 120),
                           height: 52,
                           decoration: BoxDecoration(
-                            color: i < _code.length ? McastColors.bg : McastColors.surface,
+                            color: i < _code.length ? p.bg : p.surface,
                             borderRadius: BorderRadius.circular(McastRadius.sm),
                             border: i == _code.length
-                                ? Border.all(color: McastColors.deepOcean, width: 2)
+                                ? Border.all(color: p.deepOcean, width: 2)
                                 : Border.all(
-                                    color: i < _code.length ? McastColors.ink : McastColors.border,
+                                    color: i < _code.length ? p.ink : p.border,
                                     width: 1.2,
                                   ),
                           ),
@@ -1264,10 +1369,10 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             children: [
                               Text(
                                 i < _code.length ? _code[i] : '',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 24,
                                   fontWeight: FontWeight.w800,
-                                  color: McastColors.ink,
+                                  color: p.ink,
                                   fontFamily: 'monospace',
                                 ),
                               ),
@@ -1277,7 +1382,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   child: Container(
                                     width: 16,
                                     height: 2.5,
-                                    color: McastColors.deepOcean,
+                                    color: p.deepOcean,
                                   ),
                                 ),
                             ],
@@ -1342,16 +1447,16 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         height: 54,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: McastColors.surface,
+                          color: p.surface,
                           borderRadius: BorderRadius.circular(McastRadius.sm),
-                          border: Border.all(color: McastColors.borderStrong, width: 1.2),
+                          border: Border.all(color: p.borderStrong, width: 1.2),
                         ),
-                        child: const Text(
+                        child: Text(
                           '取消',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: McastColors.ink,
+                            color: p.ink,
                           ),
                         ),
                       ),
@@ -1366,23 +1471,23 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           key: const ValueKey('pair-submit'),
                           height: 54,
                           cut: 12,
-                          fillColor: ready ? McastColors.deepOcean : McastColors.steelMid,
-                          borderColor: ready ? McastColors.ink : McastColors.borderStrong,
+                          fillColor: ready ? p.deepOcean : p.steelMid,
+                          borderColor: ready ? p.buttonBorderStrong : p.borderStrong,
                           borderWidth: 1.2,
-                          spliceColor: ready ? McastColors.signalBlue : McastColors.steelDark,
+                          spliceColor: ready ? p.signalBlue : p.steelDark,
                           spliceWidth: 30,
-                          child: const Row(
+                          child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              IconParkIcon('protect', size: 20, color: Colors.white),
-                              SizedBox(width: 8),
+                              IconParkIcon('protect', size: 20, color: p.onAction),
+                              const SizedBox(width: 8),
                               Text(
                                 '验证配对',
                                 style: TextStyle(
                                   fontSize: 16.5,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 1.0,
-                                  color: Colors.white,
+                                  color: p.onAction,
                                 ),
                               ),
                             ],
@@ -1402,40 +1507,53 @@ class _MobileHomePageState extends State<MobileHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final pigment = _accentPigment();
-    final stripe = _stripeColor();
+    final p = McastColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pigment = _accentPigment(p);
+    final stripe = _stripeColor(p);
     final pad = MediaQuery.paddingOf(context);
 
-    return Scaffold(
-      backgroundColor: McastColors.bg,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final minStageHeight = (pad.top + 190.0).clamp(210.0, 260.0);
-          return CustomScrollView(
-            physics: const ClampingScrollPhysics(),
-            slivers: [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: minStageHeight),
-                        child: _buildUpperStage(pad, pigment, stripe),
+    final overlay = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: p.bg,
+      systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+    );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlay,
+      child: Scaffold(
+        backgroundColor: p.bg,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final minStageHeight = (pad.top + 190.0).clamp(210.0, 260.0);
+            return CustomScrollView(
+              physics: const ClampingScrollPhysics(),
+              slivers: [
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: minStageHeight),
+                          child: _buildUpperStage(p, pad, pigment, stripe),
+                        ),
                       ),
-                    ),
-                    Container(height: 1, color: McastColors.borderStrong),
-                    if (_state.needsCode)
-                      _buildPairingDeck(constraints.maxWidth)
-                    else
-                      _buildControlDeck(constraints.maxWidth),
-                  ],
+                      Container(height: 1, color: p.borderStrong),
+                      if (_state.needsCode)
+                        _buildPairingDeck(p, constraints.maxWidth)
+                      else
+                        _buildControlDeck(p, constraints.maxWidth),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -1470,10 +1588,9 @@ class _KeypadButtonState extends State<_KeypadButton> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     final active = widget.enabled;
-    final fg = widget.secondary
-        ? (active ? McastColors.ink : McastColors.textMuted)
-        : McastColors.ink;
+    final fg = widget.secondary ? (active ? p.ink : p.textMuted) : p.ink;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -1490,14 +1607,14 @@ class _KeypadButtonState extends State<_KeypadButton> {
           height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: widget.secondary ? McastColors.surfaceSubtle : McastColors.bg,
+            color: widget.secondary ? p.surfaceSubtle : p.bg,
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: widget.secondary
                 ? Border.all(
-                    color: active ? McastColors.borderStrong : McastColors.border,
+                    color: active ? p.borderStrong : p.border,
                     width: 1,
                   )
-                : Border.all(color: McastColors.borderStrong, width: 1.1),
+                : Border.all(color: p.borderStrong, width: 1.1),
           ),
           child: widget.icon != null
               ? Icon(widget.icon, size: 20, color: fg)
@@ -1534,27 +1651,28 @@ class _MobileHotspotCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       decoration: BoxDecoration(
-        color: McastColors.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(McastRadius.sm),
-        border: Border.all(color: McastColors.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(width: 4, height: 14, color: active ? McastColors.ok : McastColors.deepOcean),
+              Container(width: 4, height: 14, color: active ? p.ok : p.deepOcean),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   '手机本地热点',
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: McastColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ),
@@ -1567,16 +1685,16 @@ class _MobileHotspotCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: active ? McastColors.danger : McastColors.ink,
+                    color: active ? p.danger : p.actionFill,
                     borderRadius: BorderRadius.circular(McastRadius.sm),
-                    border: Border.all(color: McastColors.ink, width: 1),
+                    border: Border.all(color: active ? p.danger : p.buttonBorderStrong, width: 1),
                   ),
                   child: Text(
                     active ? '关闭热点' : '开启本地热点',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                      color: p.onAction,
                     ),
                   ),
                 ),
@@ -1592,15 +1710,15 @@ class _MobileHotspotCard extends StatelessWidget {
             ],
           ] else ...[
             const SizedBox(height: 6),
-            const Text(
+            Text(
               '也可直接连接电脑开启的热点',
-              style: TextStyle(fontSize: 11.5, color: McastColors.textSecondary, fontWeight: FontWeight.w500),
+              style: TextStyle(fontSize: 11.5, color: p.textSecondary, fontWeight: FontWeight.w500),
             ),
             if (error.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
                 error,
-                style: const TextStyle(fontSize: 11.5, color: McastColors.danger, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 11.5, color: p.danger, fontWeight: FontWeight.w600),
               ),
             ],
           ],
@@ -1634,15 +1752,16 @@ class _MobileCopyLineState extends State<_MobileCopyLine> {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return GestureDetector(
       onTap: _copy,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
         decoration: BoxDecoration(
-          color: McastColors.bg,
+          color: p.bg,
           borderRadius: BorderRadius.circular(McastRadius.sm),
           border: Border.all(
-            color: _copied ? McastColors.ok : McastColors.border,
+            color: _copied ? p.ok : p.border,
             width: 1,
           ),
         ),
@@ -1650,7 +1769,7 @@ class _MobileCopyLineState extends State<_MobileCopyLine> {
           children: [
             Text(
               widget.label,
-              style: const TextStyle(fontSize: 11.5, color: McastColors.textSecondary, fontWeight: FontWeight.w600),
+              style: TextStyle(fontSize: 11.5, color: p.textSecondary, fontWeight: FontWeight.w600),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -1659,10 +1778,10 @@ class _MobileCopyLineState extends State<_MobileCopyLine> {
                 textAlign: TextAlign.right,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: McastColors.ink,
+                  color: p.ink,
                   fontFamily: 'monospace',
                 ),
               ),
@@ -1671,7 +1790,7 @@ class _MobileCopyLineState extends State<_MobileCopyLine> {
             IconParkIcon(
               _copied ? 'check' : 'copy',
               size: 13,
-              color: _copied ? McastColors.ok : McastColors.textMuted,
+              color: _copied ? p.ok : p.textMuted,
             ),
           ],
         ),
@@ -1697,15 +1816,16 @@ class _SettingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
     return TactilePress(
       scale: 0.97,
       onTap: onTap,
       child: Container(
         height: 68,
         decoration: BoxDecoration(
-          color: McastColors.surface,
+          color: p.surface,
           borderRadius: BorderRadius.circular(McastRadius.sm),
-          border: Border.all(color: McastColors.borderStrong, width: 1),
+          border: Border.all(color: p.borderStrong, width: 1),
         ),
         clipBehavior: Clip.antiAlias,
         child: Row(
@@ -1713,7 +1833,7 @@ class _SettingTile extends StatelessWidget {
             AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               width: 4,
-              color: ok ? McastColors.ok : McastColors.warn,
+              color: ok ? p.ok : p.warn,
             ),
             Expanded(
               child: Padding(
@@ -1727,7 +1847,7 @@ class _SettingTile extends StatelessWidget {
                         IconParkIcon(
                           icon,
                           size: 18,
-                          color: ok ? McastColors.ok : McastColors.ink,
+                          color: ok ? p.ok : p.ink,
                         ),
                         const SizedBox(width: 7),
                         Expanded(
@@ -1735,10 +1855,10 @@ class _SettingTile extends StatelessWidget {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: McastColors.ink,
+                              color: p.ink,
                             ),
                           ),
                         ),
@@ -1750,7 +1870,7 @@ class _SettingTile extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: ok ? McastColors.ok : McastColors.warn,
+                        color: ok ? p.ok : p.warn,
                       ),
                     ),
                   ],
