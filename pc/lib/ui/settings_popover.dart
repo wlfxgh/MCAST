@@ -9,6 +9,7 @@ class SettingsPopover extends StatelessWidget {
     required this.onClose,
     required this.onToggleOption,
     required this.onToggleSwapNavKeys,
+    required this.onSetCloseToTray,
     required this.onSetResolution,
     required this.onSetTransportMode,
     required this.onPullClipboard,
@@ -17,7 +18,7 @@ class SettingsPopover extends StatelessWidget {
   });
 
   static const double width = 264.0;
-  static const double height = 612.0;
+  static const double height = 620.0;
 
   static const List<({int value, String label})> _resolutions = [
     (value: 0, label: '原画'),
@@ -41,6 +42,7 @@ class SettingsPopover extends StatelessWidget {
   final VoidCallback onClose;
   final ValueChanged<int> onToggleOption;
   final VoidCallback onToggleSwapNavKeys;
+  final ValueChanged<bool> onSetCloseToTray;
   final ValueChanged<int> onSetResolution;
   final ValueChanged<int> onSetTransportMode;
   final VoidCallback onPullClipboard;
@@ -173,6 +175,43 @@ class SettingsPopover extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(width: 6, height: 3, color: McastColors.deepOcean),
+                      const SizedBox(width: 6),
+                      const Text(
+                        '关闭按钮行为',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: McastColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ResolutionChip(
+                          key: const ValueKey('close-behavior-exit'),
+                          label: '直接退出',
+                          selected: !snapshot.closeToTray,
+                          onTap: () => onSetCloseToTray(false),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _ResolutionChip(
+                          key: const ValueKey('close-behavior-tray'),
+                          label: '收起到托盘',
+                          selected: snapshot.closeToTray,
+                          onTap: () => onSetCloseToTray(true),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -372,6 +411,7 @@ class _OptionRowState extends State<_OptionRow> {
 
 class _ResolutionChip extends StatefulWidget {
   const _ResolutionChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,

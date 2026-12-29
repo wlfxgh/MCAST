@@ -1,4 +1,5 @@
 #include "mcast_plugin.h"
+#include "resource.h"
 
 #include <commdlg.h>
 #include <dwmapi.h>
@@ -26,11 +27,23 @@ using SetFrameCallbackFn = void (*)(void* controller_ptr,
                                     FrameCallbackFn cb,
                                     uintptr_t user_data);
 
+constexpr UINT kWmTrayIcon = WM_APP + 101;
+constexpr UINT kTrayIconId = 1;
+constexpr UINT kTrayCmdShow = 1001;
+constexpr UINT kTrayCmdExit = 1002;
+
 struct McastPluginState {
   HWND hwnd = nullptr;
   FlutterDesktopTextureRegistrarRef registrar = nullptr;
   int64_t texture_id = -1;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel;
+
+  bool close_to_tray = false;
+  bool hidden_in_tray = false;
+  bool force_close = false;
+  bool tray_added = false;
+  HICON tray_icon = nullptr;
+  UINT taskbar_created_msg = 0;
 
   std::mutex mu;
   FlutterDesktopGpuSurfaceDescriptor descriptor{};
@@ -39,6 +52,18 @@ struct McastPluginState {
   SetFrameCallbackFn set_frame_cb = nullptr;
 
   ~McastPluginState() {
+    if (tray_added && hwnd) {
+      NOTIFYICONDATAW nid{};
+      nid.cbSize = sizeof(nid);
+      nid.hWnd = hwnd;
+      nid.uID = kTrayIconId;
+      Shell_NotifyIconW(NIM_DELETE, &nid);
+      tray_added = false;
+    }
+    if (tray_icon) {
+      DestroyIcon(tray_icon);
+      tray_icon = nullptr;
+    }
     if (set_frame_cb && controller_ptr) {
       set_frame_cb(controller_ptr, nullptr, 0);
     }
@@ -51,6 +76,91 @@ struct McastPluginState {
 };
 
 std::unique_ptr<McastPluginState> g_state;
+
+void RemoveTrayIcon(McastPluginState* st) {
+  if (!st || !st->tray_added || !st->hwnd) return;
+  NOTIFYICONDATAW nid{};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = st->hwnd;
+  nid.uID = kTrayIconId;
+  Shell_NotifyIconW(NIM_DELETE, &nid);
+  st->tray_added = false;
+}
+
+void EnsureTrayIcon(McastPluginState* st) {
+  if (!st || !st->hwnd || st->tray_added) return;
+  if (!st->tray_icon) {
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+    int sm_x = GetSystemMetrics(SM_CXSMICON);
+    int sm_y = GetSystemMetrics(SM_CYSMICON);
+    st->tray_icon = static_cast<HICON>(LoadImageW(
+        hinst, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, sm_x, sm_y,
+        LR_DEFAULTCOLOR));
+  }
+  NOTIFYICONDATAW nid{};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = st->hwnd;
+  nid.uID = kTrayIconId;
+  nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  nid.uCallbackMessage = kWmTrayIcon;
+  nid.hIcon = st->tray_icon;
+  wcsncpy_s(nid.szTip, L"MCAST", _TRUNCATE);
+  if (Shell_NotifyIconW(NIM_ADD, &nid)) {
+    st->tray_added = true;
+  }
+}
+
+void NotifyTrayVisibility(McastPluginState* st, bool hidden) {
+  if (st && st->channel) {
+    st->channel->InvokeMethod(
+        "onTrayVisibilityChanged",
+        std::make_unique<flutter::EncodableValue>(hidden));
+  }
+}
+
+void HideToTray(McastPluginState* st) {
+  if (!st || !st->hwnd) return;
+  EnsureTrayIcon(st);
+  st->hidden_in_tray = true;
+  ShowWindow(st->hwnd, SW_HIDE);
+  NotifyTrayVisibility(st, true);
+}
+
+void RestoreFromTray(McastPluginState* st) {
+  if (!st || !st->hwnd) return;
+  st->hidden_in_tray = false;
+  ShowWindow(st->hwnd, SW_SHOW);
+  ShowWindow(st->hwnd, SW_RESTORE);
+  SetForegroundWindow(st->hwnd);
+  RemoveTrayIcon(st);
+  NotifyTrayVisibility(st, false);
+}
+
+void ShowTrayMenu(McastPluginState* st) {
+  if (!st || !st->hwnd) return;
+  HMENU menu = CreatePopupMenu();
+  if (!menu) return;
+  AppendMenuW(menu, MF_STRING, kTrayCmdShow, L"\u663E\u793A\u4E3B\u7A97\u53E3");
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, kTrayCmdExit, L"\u9000\u51FA MCAST");
+
+  POINT pt{};
+  GetCursorPos(&pt);
+  SetForegroundWindow(st->hwnd);
+  UINT cmd = static_cast<UINT>(TrackPopupMenu(
+      menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0,
+      st->hwnd, nullptr));
+  PostMessage(st->hwnd, WM_NULL, 0, 0);
+  DestroyMenu(menu);
+
+  if (cmd == kTrayCmdShow) {
+    RestoreFromTray(st);
+  } else if (cmd == kTrayCmdExit) {
+    st->force_close = true;
+    RemoveTrayIcon(st);
+    PostMessage(st->hwnd, WM_CLOSE, 0, 0);
+  }
+}
 
 const FlutterDesktopGpuSurfaceDescriptor* AcquireGpuSurface(size_t /*width*/,
                                                             size_t /*height*/,
@@ -256,6 +366,7 @@ void HandleMcastDropFiles(HDROP hdrop) {
 void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
   g_state = std::make_unique<McastPluginState>();
   g_state->hwnd = hwnd;
+  g_state->taskbar_created_msg = RegisterWindowMessageW(L"TaskbarCreated");
   DragAcceptFiles(hwnd, TRUE);
   FlutterDesktopPluginRegistrarRef plugin_ref =
       engine->GetRegistrarForPlugin("McastPlugin");
@@ -385,6 +496,24 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
           return;
         }
 
+        if (method == "setCloseToTray" && args) {
+          raw->close_to_tray = GetBool(*args, "on", false);
+          result->Success();
+          return;
+        }
+
+        if (method == "hideToTray") {
+          HideToTray(raw);
+          result->Success();
+          return;
+        }
+
+        if (method == "showFromTray") {
+          RestoreFromTray(raw);
+          result->Success();
+          return;
+        }
+
         if (method == "minimize") {
           ShowWindow(raw->hwnd, SW_MINIMIZE);
           result->Success();
@@ -392,6 +521,8 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
         }
 
         if (method == "close") {
+          raw->force_close = true;
+          RemoveTrayIcon(raw);
           PostMessage(raw->hwnd, WM_CLOSE, 0, 0);
           result->Success();
           return;
@@ -438,4 +569,47 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
 
         result->NotImplemented();
       });
+}
+
+bool HandleMcastWindowMessage(HWND hwnd,
+                              UINT message,
+                              WPARAM /*wparam*/,
+                              LPARAM lparam,
+                              LRESULT* result) {
+  if (!g_state || g_state->hwnd != hwnd) return false;
+
+  if (message == WM_CLOSE) {
+    if (!g_state->force_close && g_state->close_to_tray) {
+      HideToTray(g_state.get());
+      if (result) *result = 0;
+      return true;
+    }
+    RemoveTrayIcon(g_state.get());
+    return false;
+  }
+
+  if (message == kWmTrayIcon) {
+    UINT evt = LOWORD(static_cast<DWORD_PTR>(lparam));
+    if (evt == WM_LBUTTONUP || evt == WM_LBUTTONDBLCLK) {
+      RestoreFromTray(g_state.get());
+    } else if (evt == WM_RBUTTONUP || evt == WM_CONTEXTMENU) {
+      ShowTrayMenu(g_state.get());
+    }
+    if (result) *result = 0;
+    return true;
+  }
+
+  if (g_state->taskbar_created_msg != 0 &&
+      message == g_state->taskbar_created_msg && g_state->hidden_in_tray) {
+    g_state->tray_added = false;
+    EnsureTrayIcon(g_state.get());
+    if (result) *result = 0;
+    return true;
+  }
+
+  return false;
+}
+
+void CleanupMcastPlugin() {
+  g_state.reset();
 }

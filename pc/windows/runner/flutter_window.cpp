@@ -42,6 +42,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  CleanupMcastPlugin();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -70,6 +71,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+  }
+
+  LRESULT mcast_result = 0;
+  if (HandleMcastWindowMessage(hwnd, message, wparam, lparam, &mcast_result)) {
+    return mcast_result;
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);

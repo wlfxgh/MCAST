@@ -60,6 +60,7 @@ class _PcShellPageState extends State<PcShellPage> {
   int _lastVideoW = 0;
   int _lastVideoH = 0;
   bool _wasStreaming = false;
+  bool _hiddenInTray = false;
 
   @override
   void initState() {
@@ -69,6 +70,10 @@ class _PcShellPageState extends State<PcShellPage> {
   }
 
   Future<dynamic> _onWinCall(MethodCall call) async {
+    if (call.method == 'onTrayVisibilityChanged' && call.arguments is bool) {
+      _hiddenInTray = call.arguments as bool;
+      return null;
+    }
     if (call.method == 'onFilesDropped' && call.arguments is List) {
       if (!(_snap.isConnected || _snap.streaming)) return null;
       final list = (call.arguments as List).whereType<String>().toList();
@@ -131,6 +136,7 @@ class _PcShellPageState extends State<PcShellPage> {
       _sub = bridge.stream.listen(_onSnapshot);
       bridge.start();
       await _applyPin(_snap.alwaysOnTop);
+      await _applyCloseToTray(_snap.closeToTray);
     }
 
     await _syncWindowGeometry(center: true);
@@ -138,6 +144,7 @@ class _PcShellPageState extends State<PcShellPage> {
 
   void _onSnapshot(McastSnapshot next) {
     final prevPin = _snap.alwaysOnTop;
+    final prevCloseToTray = _snap.closeToTray;
     final hasValidSize = next.videoW > 0 && next.videoH > 0;
     final aspectChanged = _wasStreaming &&
         hasValidSize &&
@@ -153,6 +160,12 @@ class _PcShellPageState extends State<PcShellPage> {
 
     if (next.alwaysOnTop != prevPin) {
       _applyPin(next.alwaysOnTop);
+    }
+    if (next.closeToTray != prevCloseToTray) {
+      _applyCloseToTray(next.closeToTray);
+    }
+    if (_hiddenInTray && (next.isPairing || next.streaming || next.phase == 'connected')) {
+      _winChannel.invokeMethod('showFromTray');
     }
     if (enteringLive) {
       _lastVideoW = next.videoW;
@@ -175,6 +188,12 @@ class _PcShellPageState extends State<PcShellPage> {
   Future<void> _applyPin(bool on) async {
     try {
       await _winChannel.invokeMethod('setAlwaysOnTop', {'on': on});
+    } catch (_) {}
+  }
+
+  Future<void> _applyCloseToTray(bool on) async {
+    try {
+      await _winChannel.invokeMethod('setCloseToTray', {'on': on});
     } catch (_) {}
   }
 
@@ -288,6 +307,7 @@ class _PcShellPageState extends State<PcShellPage> {
           onClose: () => _togglePanel(_SidePanel.settings),
           onToggleOption: (bit) => _bridge?.toggleOption(bit),
           onToggleSwapNavKeys: () => _bridge?.setSwapNavKeys(!_snap.swapNavKeys),
+          onSetCloseToTray: (on) => _bridge?.setCloseToTray(on),
           onSetResolution: (r) => _bridge?.setResolution(r),
           onSetTransportMode: (m) => _bridge?.setTransportMode(m),
           onPullClipboard: () => _bridge?.pullClipboard(),
@@ -327,7 +347,7 @@ class _PcShellPageState extends State<PcShellPage> {
               height: _frameH,
               onStartDrag: () => _winChannel.invokeMethod('startDrag'),
               onMinimize: () => _winChannel.invokeMethod('minimize'),
-              onClose: () => _winChannel.invokeMethod('close'),
+              onClose: () => _winChannel.invokeMethod(_snap.closeToTray ? 'hideToTray' : 'close'),
               onBack: () => _bridge?.sendControl(McastCtl.action(McastCtl.back)),
               onHome: () => _bridge?.sendControl(McastCtl.action(McastCtl.home)),
               onRecents: () => _bridge?.sendControl(McastCtl.action(McastCtl.recents)),

@@ -12,4 +12,15 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd);
 // Forwards dropped file paths from WM_DROPFILES to Flutter via `onFilesDropped`.
 void HandleMcastDropFiles(HDROP hdrop);
 
+// Handles WM_CLOSE close-to-tray interception, tray icon clicks/menu, and TaskbarCreated.
+// Returns true if the message was handled and `*result` should be returned immediately.
+bool HandleMcastWindowMessage(HWND hwnd,
+                              UINT message,
+                              WPARAM wparam,
+                              LPARAM lparam,
+                              LRESULT* result);
+
+// Removes the system tray icon and releases plugin resources before window teardown.
+void CleanupMcastPlugin();
+
 #endif  // RUNNER_MCAST_PLUGIN_H_

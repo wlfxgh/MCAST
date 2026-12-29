@@ -5,6 +5,7 @@ import 'package:mcast_pc/ui/about_popover.dart';
 import 'package:mcast_pc/ui/file_popover.dart';
 import 'package:mcast_pc/ui/floating_toolbar.dart';
 import 'package:mcast_pc/ui/phone_frame.dart';
+import 'package:mcast_pc/ui/settings_popover.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
 void main() {
@@ -293,6 +294,71 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('pc-hotspot-stop')));
     await tester.pump();
     expect(lastToggle, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('settings popover toggles close-to-tray behavior and frame tooltip reflects it', (tester) async {
+    bool? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SettingsPopover(
+              snapshot: const McastSnapshot(closeToTray: false),
+              onClose: () {},
+              onToggleOption: (_) {},
+              onToggleSwapNavKeys: () {},
+              onSetCloseToTray: (on) => picked = on,
+              onSetResolution: (_) {},
+              onSetTransportMode: (_) {},
+              onPullClipboard: () {},
+              onSwitchChannel: (_) {},
+              onUnpairPeer: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('关闭按钮行为'), findsOneWidget);
+    expect(find.text('直接退出'), findsOneWidget);
+    expect(find.text('收起到托盘'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('close-behavior-tray')));
+    await tester.pump();
+    expect(picked, isTrue);
+    await tester.tap(find.byKey(const ValueKey('close-behavior-exit')));
+    await tester.pump();
+    expect(picked, isFalse);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: PhoneFrame(
+              snapshot: const McastSnapshot(closeToTray: true),
+              textureId: -1,
+              width: 440,
+              height: 620,
+              onStartDrag: () {},
+              onMinimize: () {},
+              onClose: () {},
+              onBack: () {},
+              onHome: () {},
+              onRecents: () {},
+              onControl: (_) {},
+              onMove: (_) {},
+              onSyncClipboardOut: () {},
+              onSwitchChannel: (_) {},
+              onDismissNotice: () {},
+              onSetTransportMode: (_) {},
+              onToggleHotspot: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byTooltip('收起到托盘'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

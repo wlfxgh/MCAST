@@ -215,7 +215,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                     child: Container(width: 10, height: 1.5, color: McastColors.ink),
                   ),
                   _CaptionButton(
-                    tooltip: '退出',
+                    tooltip: s.closeToTray ? '收起到托盘' : '退出',
                     hoverBg: McastColors.danger,
                     hoverBorder: McastColors.danger,
                     onTap: widget.onClose,
