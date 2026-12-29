@@ -802,7 +802,7 @@ fn relink(mode: u8, stop: &AtomicBool, state: &State, pair_id: Option<PairId>, u
         };
         let mut adv = link::Advertiser::open(None, true).ok()?;
         let t = Instant::now();
-        while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) && t.elapsed() < Duration::from_secs(20) {
+        while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) && t.elapsed() < Duration::from_secs(30) {
             match adv.accept(stop, Some(&cancel), Duration::from_millis(200)) {
                 Ok(Some(l)) => return Some(l),
                 _ if adv.tried => break,

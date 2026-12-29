@@ -686,12 +686,12 @@ class CastService : Service() {
                 Thread.sleep(1000)
                 continue
             }
-            until = System.currentTimeMillis() + 30000
+            until = System.currentTimeMillis() + 45000
             val regAt = System.currentTimeMillis()
             val dialogDoneAt = AtomicLong(0)
             val rx = object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context, intent: Intent) {
-                    if (isInitialStickyBroadcast || System.currentTimeMillis() - regAt < 400) return
+                    if (isInitialStickyBroadcast || System.currentTimeMillis() - regAt < 2000) return
                     dialogDoneAt.compareAndSet(0, System.currentTimeMillis())
                 }
             }
@@ -699,7 +699,7 @@ class CastService : Service() {
             try {
                 while (!stopping && System.currentTimeMillis() < until) {
                     val done = dialogDoneAt.get()
-                    if (done != 0L) until = minOf(until, done + 7000)
+                    if (done != 0L) until = minOf(until, done + 10000)
                     val cur = group() ?: return null
                     for (client in cur.clientList) {
                         if (!client.deviceAddress.equals(pcAddress, ignoreCase = true)) continue
