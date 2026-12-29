@@ -191,8 +191,8 @@ class CastService : Service() {
         val initStatus = when {
             reqMode == 0 -> "正在查找电脑"
             reqIp.isNotEmpty() -> "正在连接 $reqIp"
-            reqMode == 2 -> "正在热点局域网查找电脑"
-            else -> "正在同网络查找电脑"
+            reqMode == 2 -> "正在通过热点查找电脑"
+            else -> "正在同网查找电脑"
         }
         set(LINKING, initStatus)
         worker = Thread(::runLink, "mcast-link").apply { start() }
@@ -499,8 +499,8 @@ class CastService : Service() {
             val restartStatus = when {
                 activeMode == 0 -> "正在查找电脑"
                 activeManualIp.isNotEmpty() -> "正在连接 $activeManualIp"
-                activeMode == 2 -> "正在热点局域网查找电脑"
-                else -> "正在同网络查找电脑"
+                activeMode == 2 -> "正在通过热点查找电脑"
+                else -> "正在同网查找电脑"
             }
             set(LINKING, restartStatus)
             worker = Thread(::runLink, "mcast-link").apply { start() }

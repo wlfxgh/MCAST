@@ -247,9 +247,9 @@ internal object LanLink {
         val req = encodeDiscoverReq(mode, hint, name)
         val buf = ByteArray(256)
         val dp = DatagramPacket(buf, buf.size)
-        val label = if (mode == 2) "热点局域网" else "同网络"
+        val searchingText = if (mode == 2) "正在通过热点查找电脑" else "正在同网查找电脑"
         val failedPeers = HashMap<String, Long>()
-        onStatus("正在${label}查找电脑")
+        onStatus(searchingText)
 
         openSocket(bindDiscoveryPort = (mode == 2)).use { sock ->
             val end = System.currentTimeMillis() + 20_000L
@@ -298,7 +298,7 @@ internal object LanLink {
                     return arrayOf("0.0.0.0", pcIp)
                 }
                 failedPeers[pcIp] = System.currentTimeMillis()
-                onStatus("正在${label}查找电脑")
+                onStatus(searchingText)
             }
         }
         return null

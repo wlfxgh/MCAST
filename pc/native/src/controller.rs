@@ -986,9 +986,9 @@ fn connect_lan(
     hotspot_req: &AtomicU8,
 ) -> Option<ActiveLink> {
     let prompt = if transport_mode == mode::HOTSPOT {
-        "热点局域网就绪\n请连接热点并在手机选择「开局域网」"
+        "热点连接就绪\n请连接热点并在手机选择「热点连接」"
     } else {
-        "同网络局域网就绪\n请在手机选择「同网络」并连接"
+        "同网连接就绪\n请在手机选择「同网连接」并连接"
     };
     refresh_local_ips(state, transport_mode, hotspot_mgr);
     update_status(state, "scanning", prompt, None);

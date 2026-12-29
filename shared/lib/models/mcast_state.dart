@@ -19,30 +19,30 @@ class McastTransportMode {
   static const int hotspot = 2;
 
   static const List<({int value, String shortLabel, String fullLabel})> items = [
-    (value: direct, shortLabel: '直连', fullLabel: 'Wi-Fi Direct 直连'),
-    (value: lan, shortLabel: '同网络', fullLabel: '同网络局域网'),
-    (value: hotspot, shortLabel: '开局域网', fullLabel: '热点局域网'),
+    (value: direct, shortLabel: '直接连接', fullLabel: '直接连接'),
+    (value: lan, shortLabel: '同网连接', fullLabel: '同网连接'),
+    (value: hotspot, shortLabel: '热点连接', fullLabel: '热点连接'),
   ];
 
   static String shortLabel(int mode) {
     switch (mode) {
       case lan:
-        return '同网络';
+        return '同网连接';
       case hotspot:
-        return '开局域网';
+        return '热点连接';
       default:
-        return '直连';
+        return '直接连接';
     }
   }
 
   static String fullLabel(int mode) {
     switch (mode) {
       case lan:
-        return '同网络局域网';
+        return '同网连接';
       case hotspot:
-        return '热点局域网';
+        return '热点连接';
       default:
-        return 'Wi-Fi Direct 直连';
+        return '直接连接';
     }
   }
 }
@@ -354,11 +354,11 @@ class McastSnapshot {
   String get channelLabel {
     if (linkOwner == 'lan') {
       final band = phoneStaFreq >= 5000 ? '5G' : (phoneStaFreq >= 2400 ? '2.4G' : '');
-      return band.isNotEmpty ? '同网络 · $band' : '同网络';
+      return band.isNotEmpty ? '同网 · $band' : '同网连接';
     }
     if (linkOwner == 'hotspot') {
       final band = phoneStaFreq >= 5000 ? '5G' : (phoneStaFreq >= 2400 ? '2.4G' : '');
-      return band.isNotEmpty ? '热点 · $band' : '热点局域网';
+      return band.isNotEmpty ? '热点 · $band' : '热点连接';
     }
     return _formatBandChannel(linkFreq);
   }
@@ -369,8 +369,8 @@ class McastSnapshot {
   }
 
   String get linkTopologyLabel {
-    if (linkOwner == 'lan') return '同网络局域网';
-    if (linkOwner == 'hotspot') return '自建热点局域网';
+    if (linkOwner == 'lan') return '同网连接';
+    if (linkOwner == 'hotspot') return '热点连接';
     if (linkFreq == 0) return '—';
     if (phoneStaFreq == 0) return '直连';
     final p2p5g = linkFreq >= 5000;
@@ -384,9 +384,9 @@ class McastSnapshot {
   String get ownerLabel {
     switch (linkOwner) {
       case 'lan':
-        return '同网络直连';
+        return '同网连接';
       case 'hotspot':
-        return '热点自建';
+        return '热点连接';
       case 'phone':
         return '手机组主';
       case 'pc':

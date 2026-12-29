@@ -118,9 +118,9 @@ void main() {
     expect(lanSnap.transportMode, McastTransportMode.lan);
     expect(lanSnap.localIps, ['192.168.0.103']);
     expect(lanSnap.peerIp, '192.168.0.88');
-    expect(lanSnap.channelLabel, '同网络');
-    expect(lanSnap.ownerLabel, '同网络直连');
-    expect(lanSnap.linkTopologyLabel, '同网络局域网');
+    expect(lanSnap.channelLabel, '同网连接');
+    expect(lanSnap.ownerLabel, '同网连接');
+    expect(lanSnap.linkTopologyLabel, '同网连接');
 
     const hsRaw = '''
     {
@@ -142,15 +142,15 @@ void main() {
     expect(hsSnap.hotspotSsid, 'MCAST-PC');
     expect(hsSnap.hotspotPass, 'ABCD2345');
     expect(hsSnap.hotspotIp, '192.168.137.1');
-    expect(hsSnap.channelLabel, '热点局域网');
-    expect(hsSnap.ownerLabel, '热点自建');
-    expect(hsSnap.linkTopologyLabel, '自建热点局域网');
-    expect(McastTransportMode.shortLabel(McastTransportMode.direct), '直连');
-    expect(McastTransportMode.fullLabel(McastTransportMode.hotspot), '热点局域网');
+    expect(hsSnap.channelLabel, '热点连接');
+    expect(hsSnap.ownerLabel, '热点连接');
+    expect(hsSnap.linkTopologyLabel, '热点连接');
+    expect(McastTransportMode.shortLabel(McastTransportMode.direct), '直接连接');
+    expect(McastTransportMode.fullLabel(McastTransportMode.hotspot), '热点连接');
 
     const lan5g = McastSnapshot(linkOwner: 'lan', phoneStaFreq: 5180);
     const hs2g = McastSnapshot(linkOwner: 'hotspot', phoneStaFreq: 2462);
-    expect(lan5g.channelLabel, '同网络 · 5G');
+    expect(lan5g.channelLabel, '同网 · 5G');
     expect(hs2g.channelLabel, '热点 · 2.4G');
   });
 }
