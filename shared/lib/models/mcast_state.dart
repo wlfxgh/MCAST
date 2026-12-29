@@ -10,6 +10,43 @@ class McastMeta {
   static const String releasesUrl = 'https://github.com/wlfxgh/MCAST/releases';
 }
 
+/// Transport modes matching `core/src/protocol.rs::mode`.
+class McastTransportMode {
+  McastTransportMode._();
+
+  static const int direct = 0;
+  static const int lan = 1;
+  static const int hotspot = 2;
+
+  static const List<({int value, String shortLabel, String fullLabel})> items = [
+    (value: direct, shortLabel: '直连', fullLabel: 'Wi-Fi Direct 直连'),
+    (value: lan, shortLabel: '同网络', fullLabel: '同网络局域网'),
+    (value: hotspot, shortLabel: '开局域网', fullLabel: '热点局域网'),
+  ];
+
+  static String shortLabel(int mode) {
+    switch (mode) {
+      case lan:
+        return '同网络';
+      case hotspot:
+        return '开局域网';
+      default:
+        return '直连';
+    }
+  }
+
+  static String fullLabel(int mode) {
+    switch (mode) {
+      case lan:
+        return '同网络局域网';
+      case hotspot:
+        return '热点局域网';
+      default:
+        return 'Wi-Fi Direct 直连';
+    }
+  }
+}
+
 /// Feature option bitmasks matching `core/src/protocol.rs::opt`.
 class McastOpt {
   McastOpt._();
@@ -214,6 +251,15 @@ class McastSnapshot {
     this.alwaysOnTop = false,
     this.swapNavKeys = false,
     this.resolution = 0,
+    this.transportMode = McastTransportMode.direct,
+    this.localIps = const [],
+    this.peerIp = '',
+    this.hotspotActive = false,
+    this.hotspotBusy = false,
+    this.hotspotSsid = '',
+    this.hotspotPass = '',
+    this.hotspotIp = '',
+    this.hotspotError = '',
     this.linkFreq = 0,
     this.phoneStaFreq = 0,
     this.linkOwner = '',
@@ -249,6 +295,15 @@ class McastSnapshot {
   final bool alwaysOnTop;
   final bool swapNavKeys;
   final int resolution;
+  final int transportMode;
+  final List<String> localIps;
+  final String peerIp;
+  final bool hotspotActive;
+  final bool hotspotBusy;
+  final String hotspotSsid;
+  final String hotspotPass;
+  final String hotspotIp;
+  final String hotspotError;
   final int linkFreq;
   final int phoneStaFreq;
   final String linkOwner;
@@ -296,7 +351,11 @@ class McastSnapshot {
       ? (linkFreq - 5000) ~/ 5
       : (linkFreq == 2484 ? 14 : (linkFreq >= 2412 ? (linkFreq - 2407) ~/ 5 : 0));
 
-  String get channelLabel => _formatBandChannel(linkFreq);
+  String get channelLabel {
+    if (linkOwner == 'lan') return '同网络';
+    if (linkOwner == 'hotspot') return '热点局域网';
+    return _formatBandChannel(linkFreq);
+  }
 
   String get phoneStaLabel {
     final s = _formatBandChannel(phoneStaFreq);
@@ -304,6 +363,8 @@ class McastSnapshot {
   }
 
   String get linkTopologyLabel {
+    if (linkOwner == 'lan') return '同网络局域网';
+    if (linkOwner == 'hotspot') return '自建热点局域网';
     if (linkFreq == 0) return '—';
     if (phoneStaFreq == 0) return '直连';
     final p2p5g = linkFreq >= 5000;
@@ -314,9 +375,20 @@ class McastSnapshot {
     return '双 2.4G 同频段';
   }
 
-  String get ownerLabel => linkOwner == 'phone'
-      ? '手机组主'
-      : (linkOwner == 'pc' ? '电脑组主' : '—');
+  String get ownerLabel {
+    switch (linkOwner) {
+      case 'lan':
+        return '同网络直连';
+      case 'hotspot':
+        return '热点自建';
+      case 'phone':
+        return '手机组主';
+      case 'pc':
+        return '电脑组主';
+      default:
+        return '—';
+    }
+  }
 
   String get resolutionLabel {
     switch (resolution) {
@@ -341,6 +413,7 @@ class McastSnapshot {
   factory McastSnapshot.fromJson(Map<String, dynamic> json) {
     final noticeRaw = json['notice'];
     final peersRaw = json['pairedPeers'];
+    final localIpsRaw = json['localIps'];
     final transfersRaw = json['transfers'];
     return McastSnapshot(
       phase: (json['phase'] as String?) ?? 'idle',
@@ -354,6 +427,17 @@ class McastSnapshot {
       alwaysOnTop: (json['alwaysOnTop'] as bool?) ?? false,
       swapNavKeys: (json['swapNavKeys'] as bool?) ?? false,
       resolution: (json['resolution'] as num?)?.toInt() ?? 0,
+      transportMode: (json['transportMode'] as num?)?.toInt() ?? McastTransportMode.direct,
+      localIps: localIpsRaw is List
+          ? localIpsRaw.map((e) => e.toString()).toList(growable: false)
+          : const [],
+      peerIp: (json['peerIp'] as String?) ?? '',
+      hotspotActive: (json['hotspotActive'] as bool?) ?? false,
+      hotspotBusy: (json['hotspotBusy'] as bool?) ?? false,
+      hotspotSsid: (json['hotspotSsid'] as String?) ?? '',
+      hotspotPass: (json['hotspotPass'] as String?) ?? '',
+      hotspotIp: (json['hotspotIp'] as String?) ?? '',
+      hotspotError: (json['hotspotError'] as String?) ?? '',
       linkFreq: (json['linkFreq'] as num?)?.toInt() ?? 0,
       phoneStaFreq: (json['phoneStaFreq'] as num?)?.toInt() ?? 0,
       linkOwner: (json['linkOwner'] as String?) ?? '',

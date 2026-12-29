@@ -44,6 +44,8 @@ void main() {
               onSyncClipboardOut: () {},
               onSwitchChannel: (_) {},
               onDismissNotice: () {},
+              onSetTransportMode: (_) {},
+              onToggleHotspot: (_) {},
             ),
           ),
         ),
@@ -166,5 +168,131 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('idle frame switches transport modes and displays LAN IPs', (tester) async {
+    int? pickedMode;
+    const snap = McastSnapshot(
+      phase: 'scanning',
+      transportMode: McastTransportMode.lan,
+      localIps: ['192.168.0.103'],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: PhoneFrame(
+              snapshot: snap,
+              textureId: -1,
+              width: 440,
+              height: 620,
+              onStartDrag: () {},
+              onMinimize: () {},
+              onClose: () {},
+              onBack: () {},
+              onHome: () {},
+              onRecents: () {},
+              onControl: (_) {},
+              onMove: (_) {},
+              onSyncClipboardOut: () {},
+              onSwitchChannel: (_) {},
+              onDismissNotice: () {},
+              onSetTransportMode: (m) => pickedMode = m,
+              onToggleHotspot: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('192.168.0.103'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pc-mode-2')));
+    await tester.pump();
+    expect(pickedMode, McastTransportMode.hotspot);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hotspot mode displays credentials and triggers start/stop callbacks', (tester) async {
+    bool? lastToggle;
+    const idleHotspot = McastSnapshot(
+      phase: 'scanning',
+      transportMode: McastTransportMode.hotspot,
+      hotspotActive: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: PhoneFrame(
+              snapshot: idleHotspot,
+              textureId: -1,
+              width: 440,
+              height: 620,
+              onStartDrag: () {},
+              onMinimize: () {},
+              onClose: () {},
+              onBack: () {},
+              onHome: () {},
+              onRecents: () {},
+              onControl: (_) {},
+              onMove: (_) {},
+              onSyncClipboardOut: () {},
+              onSwitchChannel: (_) {},
+              onDismissNotice: () {},
+              onSetTransportMode: (_) {},
+              onToggleHotspot: (on) => lastToggle = on,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('pc-hotspot-start')));
+    await tester.pump();
+    expect(lastToggle, isTrue);
+
+    const activeHotspot = McastSnapshot(
+      phase: 'scanning',
+      transportMode: McastTransportMode.hotspot,
+      hotspotActive: true,
+      hotspotSsid: 'MCAST-HOTSPOT',
+      hotspotPass: 'PASS5678',
+      hotspotIp: '192.168.137.1',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: PhoneFrame(
+              snapshot: activeHotspot,
+              textureId: -1,
+              width: 440,
+              height: 620,
+              onStartDrag: () {},
+              onMinimize: () {},
+              onClose: () {},
+              onBack: () {},
+              onHome: () {},
+              onRecents: () {},
+              onControl: (_) {},
+              onMove: (_) {},
+              onSyncClipboardOut: () {},
+              onSwitchChannel: (_) {},
+              onDismissNotice: () {},
+              onSetTransportMode: (_) {},
+              onToggleHotspot: (on) => lastToggle = on,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('MCAST-HOTSPOT'), findsOneWidget);
+    expect(find.text('PASS5678'), findsOneWidget);
+    expect(find.text('192.168.137.1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pc-hotspot-stop')));
+    await tester.pump();
+    expect(lastToggle, isFalse);
+    expect(tester.takeException(), isNull);
   });
 }

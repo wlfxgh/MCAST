@@ -289,6 +289,7 @@ class _PcShellPageState extends State<PcShellPage> {
           onToggleOption: (bit) => _bridge?.toggleOption(bit),
           onToggleSwapNavKeys: () => _bridge?.setSwapNavKeys(!_snap.swapNavKeys),
           onSetResolution: (r) => _bridge?.setResolution(r),
+          onSetTransportMode: (m) => _bridge?.setTransportMode(m),
           onPullClipboard: () => _bridge?.pullClipboard(),
           onSwitchChannel: (m) => _bridge?.switchChannel(m),
           onUnpairPeer: (pid) => _bridge?.unpairPeer(pid),
@@ -335,6 +336,8 @@ class _PcShellPageState extends State<PcShellPage> {
               onSyncClipboardOut: () => _bridge?.syncClipboardOut(),
               onSwitchChannel: (m) => _bridge?.switchChannel(m),
               onDismissNotice: () => _bridge?.dismissNotice(),
+              onSetTransportMode: (m) => _bridge?.setTransportMode(m),
+              onToggleHotspot: (on) => _bridge?.setHotspot(on),
             ),
           ),
           Positioned(

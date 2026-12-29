@@ -10,13 +10,14 @@ class SettingsPopover extends StatelessWidget {
     required this.onToggleOption,
     required this.onToggleSwapNavKeys,
     required this.onSetResolution,
+    required this.onSetTransportMode,
     required this.onPullClipboard,
     required this.onSwitchChannel,
     required this.onUnpairPeer,
   });
 
   static const double width = 264.0;
-  static const double height = 576.0;
+  static const double height = 612.0;
 
   static const List<({int value, String label})> _resolutions = [
     (value: 0, label: '原画'),
@@ -41,13 +42,16 @@ class SettingsPopover extends StatelessWidget {
   final ValueChanged<int> onToggleOption;
   final VoidCallback onToggleSwapNavKeys;
   final ValueChanged<int> onSetResolution;
+  final ValueChanged<int> onSetTransportMode;
   final VoidCallback onPullClipboard;
   final ValueChanged<int> onSwitchChannel;
   final ValueChanged<String> onUnpairPeer;
 
   @override
   Widget build(BuildContext context) {
-    final canSwitch = snapshot.channelEnabled && snapshot.channelTarget != 0;
+    final canSwitch = snapshot.transportMode == McastTransportMode.direct &&
+        snapshot.channelEnabled &&
+        snapshot.channelTarget != 0;
     final switchLabel = snapshot.channelTarget == McastCtl.pcOwner
         ? '切回默认'
         : snapshot.channelTarget == McastCtl.phoneOwner
@@ -110,6 +114,36 @@ class SettingsPopover extends StatelessWidget {
                     label: '调换返回与多任务键',
                     enabled: snapshot.swapNavKeys,
                     onTap: onToggleSwapNavKeys,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(width: 6, height: 3, color: McastColors.deepOcean),
+                      const SizedBox(width: 6),
+                      const Text(
+                        '连接方式',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: McastColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      for (int i = 0; i < McastTransportMode.items.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 5),
+                        Expanded(
+                          child: _ResolutionChip(
+                            label: McastTransportMode.items[i].shortLabel,
+                            selected: snapshot.transportMode == McastTransportMode.items[i].value,
+                            onTap: () => onSetTransportMode(McastTransportMode.items[i].value),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Row(

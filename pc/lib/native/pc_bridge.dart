@@ -50,6 +50,8 @@ class PcBridge {
         _setAlwaysOnTop = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_always_on_top'),
         _setSwapNavKeys = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_swap_nav_keys'),
         _setResolution = lib.lookupFunction<_SetU16C, _SetU16D>('mcast_pc_set_resolution'),
+        _setTransportMode = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_set_transport_mode'),
+        _setHotspot = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_hotspot'),
         _switchChannel = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_switch_channel'),
         _dismissNotice = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_dismiss_notice'),
         _pullClipboard = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_pull_clipboard'),
@@ -88,6 +90,8 @@ class PcBridge {
   final _SetBoolD _setAlwaysOnTop;
   final _SetBoolD _setSwapNavKeys;
   final _SetU16D _setResolution;
+  final _SwitchChD _setTransportMode;
+  final _SetBoolD _setHotspot;
   final _SwitchChD _switchChannel;
   final _VoidOpD _dismissNotice;
   final _VoidOpD _pullClipboard;
@@ -159,6 +163,14 @@ class PcBridge {
 
   void setResolution(int maxShort) {
     if (!_disposed) _setResolution(_ptr, maxShort);
+  }
+
+  void setTransportMode(int mode) {
+    if (!_disposed) _setTransportMode(_ptr, mode);
+  }
+
+  void setHotspot(bool on) {
+    if (!_disposed) _setHotspot(_ptr, on);
   }
 
   void switchChannel(int mode) {

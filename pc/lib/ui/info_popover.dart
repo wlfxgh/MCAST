@@ -10,7 +10,7 @@ class InfoPopover extends StatelessWidget {
   });
 
   static const double width = 264.0;
-  static const double height = 564.0;
+  static const double height = 612.0;
 
   final McastSnapshot snapshot;
   final VoidCallback onClose;
@@ -104,6 +104,24 @@ class InfoPopover extends StatelessWidget {
                 children: [
                   const _GroupTitle('链路状态'),
                   _InfoRow(label: '当前状态', value: _phaseLabel(s.phase)),
+                  _InfoRow(
+                    label: '连接方式',
+                    value: McastTransportMode.fullLabel(s.transportMode),
+                  ),
+                  _InfoRow(
+                    label: '本机地址',
+                    value: s.hotspotActive && s.hotspotIp.isNotEmpty
+                        ? s.hotspotIp
+                        : (s.localIps.isNotEmpty ? s.localIps.first : '—'),
+                    mono: s.hotspotIp.isNotEmpty || s.localIps.isNotEmpty,
+                  ),
+                  _InfoRow(
+                    label: '手机地址',
+                    value: s.peerIp.isNotEmpty ? s.peerIp : '—',
+                    mono: s.peerIp.isNotEmpty,
+                  ),
+                  if (s.hotspotActive && s.hotspotSsid.isNotEmpty)
+                    _InfoRow(label: '热点名称', value: s.hotspotSsid, mono: true),
                   _InfoRow(
                     label: '配对 ID',
                     value: s.pairIdShort.isNotEmpty ? s.pairIdShort : '未配对',

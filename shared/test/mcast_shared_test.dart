@@ -96,4 +96,56 @@ void main() {
     expect(McastCtl.resolution(720), [15, 0x02, 0xD0]);
     expect(McastOpt.defaultAll, 127);
   });
+
+  test('McastSnapshot parses transport mode, LAN IPs and hotspot fields', () {
+    const lanRaw = '''
+    {
+      "phase": "streaming",
+      "streaming": true,
+      "transportMode": 1,
+      "localIps": ["192.168.0.103"],
+      "peerIp": "192.168.0.88",
+      "linkOwner": "lan",
+      "hotspotActive": false,
+      "hotspotBusy": false,
+      "hotspotSsid": "",
+      "hotspotPass": "",
+      "hotspotIp": "",
+      "hotspotError": ""
+    }
+    ''';
+    final lanSnap = McastSnapshot.fromJsonString(lanRaw);
+    expect(lanSnap.transportMode, McastTransportMode.lan);
+    expect(lanSnap.localIps, ['192.168.0.103']);
+    expect(lanSnap.peerIp, '192.168.0.88');
+    expect(lanSnap.channelLabel, '同网络');
+    expect(lanSnap.ownerLabel, '同网络直连');
+    expect(lanSnap.linkTopologyLabel, '同网络局域网');
+
+    const hsRaw = '''
+    {
+      "phase": "scanning",
+      "transportMode": 2,
+      "localIps": ["192.168.137.1"],
+      "linkOwner": "hotspot",
+      "hotspotActive": true,
+      "hotspotBusy": false,
+      "hotspotSsid": "MCAST-PC",
+      "hotspotPass": "ABCD2345",
+      "hotspotIp": "192.168.137.1",
+      "hotspotError": ""
+    }
+    ''';
+    final hsSnap = McastSnapshot.fromJsonString(hsRaw);
+    expect(hsSnap.transportMode, McastTransportMode.hotspot);
+    expect(hsSnap.hotspotActive, isTrue);
+    expect(hsSnap.hotspotSsid, 'MCAST-PC');
+    expect(hsSnap.hotspotPass, 'ABCD2345');
+    expect(hsSnap.hotspotIp, '192.168.137.1');
+    expect(hsSnap.channelLabel, '热点局域网');
+    expect(hsSnap.ownerLabel, '热点自建');
+    expect(hsSnap.linkTopologyLabel, '自建热点局域网');
+    expect(McastTransportMode.shortLabel(McastTransportMode.direct), '直连');
+    expect(McastTransportMode.fullLabel(McastTransportMode.hotspot), '热点局域网');
+  });
 }

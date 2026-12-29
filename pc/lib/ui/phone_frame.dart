@@ -23,6 +23,8 @@ class PhoneFrame extends StatefulWidget {
     required this.onSyncClipboardOut,
     required this.onSwitchChannel,
     required this.onDismissNotice,
+    required this.onSetTransportMode,
+    required this.onToggleHotspot,
   });
 
   final McastSnapshot snapshot;
@@ -40,6 +42,8 @@ class PhoneFrame extends StatefulWidget {
   final VoidCallback onSyncClipboardOut;
   final ValueChanged<int> onSwitchChannel;
   final VoidCallback onDismissNotice;
+  final ValueChanged<int> onSetTransportMode;
+  final ValueChanged<bool> onToggleHotspot;
 
   static const double headerHeight = 36.0;
   static const double navBarHeight = 42.0;
@@ -286,7 +290,11 @@ class _PhoneFrameState extends State<PhoneFrame> {
                           ),
                         );
                       }
-                      return _IdleOverlay(snapshot: s);
+                      return _IdleOverlay(
+                        snapshot: s,
+                        onSetTransportMode: widget.onSetTransportMode,
+                        onToggleHotspot: widget.onToggleHotspot,
+                      );
                     },
                   ),
                 ),
@@ -689,9 +697,15 @@ class _MiniActionButton extends StatelessWidget {
 }
 
 class _IdleOverlay extends StatelessWidget {
-  const _IdleOverlay({required this.snapshot});
+  const _IdleOverlay({
+    required this.snapshot,
+    required this.onSetTransportMode,
+    required this.onToggleHotspot,
+  });
 
   final McastSnapshot snapshot;
+  final ValueChanged<int> onSetTransportMode;
+  final ValueChanged<bool> onToggleHotspot;
 
   Color _accentPigment() {
     if (snapshot.isPairing || snapshot.phase == 'switching') return McastColors.warn;
@@ -710,7 +724,7 @@ class _IdleOverlay extends StatelessWidget {
     if (snapshot.phase == 'switching') return '切换信道';
     if (snapshot.phase == 'probing') return '检测链路';
     if (snapshot.phase == 'handshaking') return '加密握手';
-    if (snapshot.phase == 'linking') return '正在直连';
+    if (snapshot.phase == 'linking') return '正在连接';
     if (snapshot.phase == 'connected') return '已连接';
     if (snapshot.phase == 'error') return '连接异常';
     return '等待连接';
@@ -720,6 +734,9 @@ class _IdleOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final pigment = _accentPigment();
     final headline = _headline();
+    final canSwitchMode = !snapshot.isPairing && !snapshot.streaming && !snapshot.isConnected;
+    final showLan = snapshot.transportMode == McastTransportMode.lan && !snapshot.isPairing;
+    final showHotspot = snapshot.transportMode == McastTransportMode.hotspot && !snapshot.isPairing;
 
     return Stack(
       fit: StackFit.expand,
@@ -730,7 +747,7 @@ class _IdleOverlay extends StatelessWidget {
           activeScan: _isScanningPhase(),
         ),
         Padding(
-          padding: const EdgeInsets.only(left: 26, right: 24, top: 28, bottom: 26),
+          padding: const EdgeInsets.only(left: 26, right: 24, top: 24, bottom: 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -756,6 +773,12 @@ class _IdleOverlay extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              _TransportModeBar(
+                selected: snapshot.transportMode,
+                enabled: canSwitchMode,
+                onSelect: onSetTransportMode,
+              ),
               const Spacer(),
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
@@ -773,7 +796,7 @@ class _IdleOverlay extends StatelessWidget {
                   );
                 },
                 child: Container(
-                  key: ValueKey('${snapshot.phase}-${snapshot.pairingCode}'),
+                  key: ValueKey('${snapshot.phase}-${snapshot.pairingCode}-${snapshot.transportMode}'),
                   decoration: BoxDecoration(
                     color: McastColors.surface,
                     borderRadius: BorderRadius.circular(McastRadius.sm),
@@ -786,66 +809,78 @@ class _IdleOverlay extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Container(width: 4.5, color: pigment),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 18, 12),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                headline,
-                                style: const TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.1,
-                                  letterSpacing: 0.4,
-                                  color: McastColors.ink,
-                                ),
-                              ),
-                              if (snapshot.isPairing) ...[
-                                const SizedBox(height: 12),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: snapshot.pairingCode.split('').map((d) {
-                                    return Container(
-                                      width: 34,
-                                      height: 42,
-                                      margin: const EdgeInsets.only(right: 5),
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: McastColors.bg,
-                                        borderRadius: BorderRadius.circular(McastRadius.sm),
-                                        border: Border.all(color: McastColors.ink, width: 1.5),
-                                      ),
-                                      child: Text(
-                                        d,
-                                        style: const TextStyle(
-                                          fontSize: 21,
-                                          fontWeight: FontWeight.w800,
-                                          color: McastColors.ink,
-                                          fontFamily: 'monospace',
-                                        ),
-                                      ),
-                                    );
-                                  }).toList(),
-                                ),
-                              ] else if (snapshot.phase == 'error' && snapshot.status.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 280),
-                                  child: Text(
-                                    snapshot.status.replaceAll('\n', ' '),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: McastColors.danger,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                        Flexible(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  headline,
+                                  style: const TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.1,
+                                    letterSpacing: 0.4,
+                                    color: McastColors.ink,
                                   ),
                                 ),
+                                if (snapshot.isPairing) ...[
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: snapshot.pairingCode.split('').map((d) {
+                                      return Container(
+                                        width: 34,
+                                        height: 42,
+                                        margin: const EdgeInsets.only(right: 5),
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: McastColors.bg,
+                                          borderRadius: BorderRadius.circular(McastRadius.sm),
+                                          border: Border.all(color: McastColors.ink, width: 1.5),
+                                        ),
+                                        child: Text(
+                                          d,
+                                          style: const TextStyle(
+                                            fontSize: 21,
+                                            fontWeight: FontWeight.w800,
+                                            color: McastColors.ink,
+                                            fontFamily: 'monospace',
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ] else if (snapshot.phase == 'error' && snapshot.status.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 300),
+                                    child: Text(
+                                      snapshot.status.replaceAll('\n', ' '),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: McastColors.danger,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                if (showLan) ...[
+                                  const SizedBox(height: 10),
+                                  _LanAddressStrip(ips: snapshot.localIps),
+                                ] else if (showHotspot) ...[
+                                  const SizedBox(height: 10),
+                                  _HotspotPanel(
+                                    snapshot: snapshot,
+                                    onToggle: onToggleHotspot,
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ],
@@ -857,6 +892,433 @@ class _IdleOverlay extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _TransportModeBar extends StatelessWidget {
+  const _TransportModeBar({
+    required this.selected,
+    required this.enabled,
+    required this.onSelect,
+  });
+
+  final int selected;
+  final bool enabled;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 246,
+      height: 30,
+      decoration: BoxDecoration(
+        color: McastColors.surface,
+        borderRadius: BorderRadius.circular(McastRadius.sm),
+        border: Border.all(color: McastColors.borderStrong, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          for (int i = 0; i < McastTransportMode.items.length; i++) ...[
+            if (i > 0) Container(width: 1, color: McastColors.border),
+            Expanded(
+              child: _ModeSegment(
+                key: ValueKey('pc-mode-${McastTransportMode.items[i].value}'),
+                label: McastTransportMode.items[i].shortLabel,
+                selected: selected == McastTransportMode.items[i].value,
+                enabled: enabled,
+                onTap: () => onSelect(McastTransportMode.items[i].value),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ModeSegment extends StatefulWidget {
+  const _ModeSegment({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  State<_ModeSegment> createState() => _ModeSegmentState();
+}
+
+class _ModeSegmentState extends State<_ModeSegment> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = widget.selected
+        ? McastColors.deepOcean
+        : (_hover && widget.enabled ? McastColors.surfaceHover : McastColors.surface);
+    final fg = widget.selected
+        ? Colors.white
+        : (widget.enabled ? McastColors.ink : McastColors.textMuted);
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      cursor: widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.enabled ? widget.onTap : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          alignment: Alignment.center,
+          color: bg,
+          child: Text(
+            widget.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LanAddressStrip extends StatelessWidget {
+  const _LanAddressStrip({required this.ips});
+
+  final List<String> ips;
+
+  @override
+  Widget build(BuildContext context) {
+    if (ips.isEmpty) {
+      return const Text(
+        '未检测到局域网 IP',
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: McastColors.textSecondary,
+        ),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 300),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            '本机地址（点击复制）',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: McastColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Wrap(
+            spacing: 6,
+            runSpacing: 5,
+            children: ips.take(3).map((ip) => _CopyChip(text: ip)).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HotspotPanel extends StatelessWidget {
+  const _HotspotPanel({
+    required this.snapshot,
+    required this.onToggle,
+  });
+
+  final McastSnapshot snapshot;
+  final ValueChanged<bool> onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = snapshot.hotspotActive;
+    final busy = snapshot.hotspotBusy;
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 290),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (active) ...[
+            if (snapshot.hotspotSsid.isNotEmpty)
+              _CopyRow(label: '热点名称', value: snapshot.hotspotSsid),
+            if (snapshot.hotspotPass.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _CopyRow(label: '热点密码', value: snapshot.hotspotPass),
+            ],
+            if (snapshot.hotspotIp.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _CopyRow(label: '热点 IP', value: snapshot.hotspotIp),
+            ],
+            const SizedBox(height: 8),
+            _HotspotActionButton(
+              key: const ValueKey('pc-hotspot-stop'),
+              label: busy ? '正在关闭...' : '关闭热点',
+              danger: true,
+              enabled: !busy,
+              onTap: () => onToggle(false),
+            ),
+          ] else ...[
+            _HotspotActionButton(
+              key: const ValueKey('pc-hotspot-start'),
+              label: busy ? '正在开启...' : '开启电脑热点',
+              danger: false,
+              enabled: !busy,
+              onTap: () => onToggle(true),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              '也可让电脑连接手机热点',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: McastColors.textSecondary,
+              ),
+            ),
+            if (snapshot.localIps.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: snapshot.localIps.take(2).map((ip) => _CopyChip(text: ip)).toList(),
+              ),
+            ],
+            if (snapshot.hotspotError.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                snapshot.hotspotError,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: McastColors.danger,
+                  height: 1.3,
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _HotspotActionButton extends StatefulWidget {
+  const _HotspotActionButton({
+    super.key,
+    required this.label,
+    required this.danger,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool danger;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  State<_HotspotActionButton> createState() => _HotspotActionButtonState();
+}
+
+class _HotspotActionButtonState extends State<_HotspotActionButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = !widget.enabled
+        ? McastColors.surfaceSubtle
+        : widget.danger
+            ? (_hover ? const Color(0xFFB91C1C) : McastColors.danger)
+            : (_hover ? McastColors.deepOcean : McastColors.ink);
+    final fg = widget.enabled ? Colors.white : McastColors.textMuted;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      cursor: widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: TactilePress(
+        scale: 0.97,
+        enabled: widget.enabled,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(McastRadius.sm),
+            border: Border.all(
+              color: widget.enabled ? McastColors.ink : McastColors.border,
+              width: 1,
+            ),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CopyChip extends StatefulWidget {
+  const _CopyChip({required this.text});
+
+  final String text;
+
+  @override
+  State<_CopyChip> createState() => _CopyChipState();
+}
+
+class _CopyChipState extends State<_CopyChip> {
+  bool _copied = false;
+
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: widget.text));
+    setState(() => _copied = true);
+    Future.delayed(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: TactilePress(
+        scale: 0.95,
+        onTap: _copy,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: McastColors.bg,
+            borderRadius: BorderRadius.circular(McastRadius.sm),
+            border: Border.all(
+              color: _copied ? McastColors.ok : McastColors.borderStrong,
+              width: 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                widget.text,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: McastColors.ink,
+                  fontFamily: 'monospace',
+                ),
+              ),
+              const SizedBox(width: 5),
+              IconParkIcon(
+                _copied ? 'check' : 'copy',
+                size: 11,
+                color: _copied ? McastColors.ok : McastColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CopyRow extends StatefulWidget {
+  const _CopyRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  State<_CopyRow> createState() => _CopyRowState();
+}
+
+class _CopyRowState extends State<_CopyRow> {
+  bool _copied = false;
+
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: widget.value));
+    setState(() => _copied = true);
+    Future.delayed(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: _copy,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: McastColors.bg,
+            borderRadius: BorderRadius.circular(McastRadius.sm),
+            border: Border.all(
+              color: _copied ? McastColors.ok : McastColors.border,
+              width: 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Text(
+                widget.label,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  color: McastColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.value,
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: McastColors.ink,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 5),
+              IconParkIcon(
+                _copied ? 'check' : 'copy',
+                size: 11,
+                color: _copied ? McastColors.ok : McastColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
