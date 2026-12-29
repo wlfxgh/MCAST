@@ -364,17 +364,20 @@ impl Adapt {
         if options & opt::FEC == 0 || queued || (self.capacity > 0.0 && now - self.good_since < 5000 * MS) {
             vs.fec = 0;
             self.calm_since = 0;
-        } else if self.loss > 0.08 {
+        } else if self.loss > 0.07 {
             vs.fec = 3;
             self.calm_since = 0;
         } else if self.loss > 0.025 {
             vs.fec = vs.fec.max(2);
             self.calm_since = 0;
+        } else if self.loss > 0.002 {
+            vs.fec = vs.fec.max(1);
+            self.calm_since = 0;
         } else if vs.fec > 0 {
-            if self.loss < 0.01 {
+            if self.loss < 0.0005 {
                 if self.calm_since == 0 {
                     self.calm_since = now;
-                } else if now - self.calm_since > 4000 * MS {
+                } else if now - self.calm_since > 6000 * MS {
                     vs.fec = 0;
                     self.calm_since = 0;
                 }
@@ -1231,5 +1234,27 @@ impl Inner {
             self.emit(Event::Stats(s));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adapt_enables_light_fec_on_low_loss_and_clears_after_calm() {
+        let mut adapt = Adapt::new();
+        let mut vs = video::Sender::new();
+        let opts = opt::FEC | opt::ADAPTIVE;
+
+        // First sample smooths 0.0 -> 0.005, second stays above 0.002 -> FEC=1.
+        adapt.update(1_000 * MS, opts, 0.01, 5.0, 8000.0, &mut vs);
+        assert_eq!(vs.fec, 1);
+
+        // Drive smoothed loss below 0.0005 and wait over 6 s to return to 0.
+        for sec in 2..=12 {
+            adapt.update(sec * 1_000 * MS, opts, 0.0, 5.0, 8000.0, &mut vs);
+        }
+        assert_eq!(vs.fec, 0);
     }
 }

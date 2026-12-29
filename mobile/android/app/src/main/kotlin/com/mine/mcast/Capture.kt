@@ -281,7 +281,7 @@ internal class Capture(
                 val bitrate = caps.videoCapabilities.bitrateRange.clamp(maxOf(2_000_000, (16_000_000 * px).toInt()))
                 f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
                 f.setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-                f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 5)
+                f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 15)
                 f.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
                 f.setInteger(MediaFormat.KEY_PRIORITY, 0)
                 f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 50_000)

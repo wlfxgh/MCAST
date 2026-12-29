@@ -10,8 +10,8 @@ pub const MS: Us = 1000;
 
 pub const CHUNK: usize = 1100;
 const HDR: usize = 24;
-const IDLE: Us = 25 * MS;
-const RETRY: Us = 20 * MS;
+const IDLE: Us = 14 * MS;
+const RETRY: Us = 16 * MS;
 const GIVE_UP: Us = 150 * MS;
 const SEND_LIMIT: Us = 100 * MS;
 const PLI_GAP: Us = 300 * MS;
