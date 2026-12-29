@@ -360,9 +360,6 @@ class _WhitepaperHeroPainter extends CustomPainter {
       Paint()..color = McastColors.steelMid..strokeWidth = 1.4,
       12.0,
     );
-
-    // Flush left accent bar
-    canvas.drawRect(Rect.fromLTWH(0, 0, 4, 62), Paint()..color = McastColors.ink);
   }
 
   void _paintMobileHero(Canvas canvas, Size size, Color beamHighlight, Paint gridPaint, Paint inkStroke) {
@@ -472,9 +469,6 @@ class _WhitepaperHeroPainter extends CustomPainter {
       Paint()..color = McastColors.steelMid..strokeWidth = 1.4,
       12.0,
     );
-
-    // Flush left accent bar
-    canvas.drawRect(Rect.fromLTWH(0, 0, 4, (h * 0.16).clamp(48.0, 82.0)), Paint()..color = McastColors.ink);
   }
 
   @override
