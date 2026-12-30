@@ -26,6 +26,7 @@ class MainActivity : FlutterActivity() {
         private const val KEY_MODE = "transportMode"
         private const val KEY_MANUAL_IP = "manualIp"
         private const val KEY_THEME_MODE = "themeMode"
+        private const val KEY_LANGUAGE = "language"
         private const val KEY_ASKED_PERMS = "askedPerms"
         private const val REQ_PERMISSIONS = 1
         private const val REQ_CAPTURE = 2
@@ -41,6 +42,8 @@ class MainActivity : FlutterActivity() {
     private fun savedMode(): Int = prefs().getInt(KEY_MODE, 0).coerceIn(0, 2)
     private fun savedManualIp(): String = prefs().getString(KEY_MANUAL_IP, "") ?: ""
     private fun savedThemeMode(): Int = prefs().getInt(KEY_THEME_MODE, 0).coerceIn(0, 2)
+    private fun savedLanguage(): Int = prefs().getInt(KEY_LANGUAGE, 0).coerceIn(0, 2)
+    private fun isEn(): Boolean = L10n.isEnglish(savedLanguage())
 
     private fun showToast(msg: String, long: Boolean = false) {
         CastService.toast(this, msg, long)
@@ -82,22 +85,25 @@ class MainActivity : FlutterActivity() {
         true
     }
 
-    private fun permLabel(perm: String): String = when (perm) {
-        Manifest.permission.NEARBY_WIFI_DEVICES -> "附近设备"
-        Manifest.permission.BLUETOOTH_ADVERTISE -> "蓝牙广播"
-        Manifest.permission.RECORD_AUDIO -> "麦克风/声音"
-        Manifest.permission.POST_NOTIFICATIONS -> "通知"
-        else -> perm
-    }
+    private fun permLabel(perm: String): String = L10n.permLabel(isEn(), perm)
 
     private fun missingOptionalSummary(mode: Int): List<String> {
+        val en = isEn()
         val missing = mutableListOf<String>()
         if (mode == 0) {
-            if (!hasPerm(Manifest.permission.BLUETOOTH_ADVERTISE)) missing.add("未授予蓝牙广播权限（将使用回退发现）")
-            if (!isLocationEnabled()) missing.add("未开启系统定位（部分机型直连需要）")
+            if (!hasPerm(Manifest.permission.BLUETOOTH_ADVERTISE)) {
+                missing.add(L10n.pick(en, "未授予蓝牙广播权限（将使用回退发现）", "Bluetooth permission missing (fallback discovery)"))
+            }
+            if (!isLocationEnabled()) {
+                missing.add(L10n.pick(en, "未开启系统定位（部分机型直连需要）", "Location is off (needed on some devices)"))
+            }
         }
-        if (ControlService.instance == null) missing.add("未开启无障碍操控")
-        if (!hasPerm(Manifest.permission.RECORD_AUDIO)) missing.add("未授予系统声音权限")
+        if (ControlService.instance == null) {
+            missing.add(L10n.pick(en, "未开启无障碍操控", "Accessibility control off"))
+        }
+        if (!hasPerm(Manifest.permission.RECORD_AUDIO)) {
+            missing.add(L10n.pick(en, "未授予系统声音权限", "Audio permission not granted"))
+        }
         return missing
     }
 
@@ -131,7 +137,7 @@ class MainActivity : FlutterActivity() {
                 "submitPairCode" -> {
                     val code = call.argument<String>("code") ?: ""
                     Core.pairCode(code)
-                    CastService.set(CastService.LINKING, "正在验证配对码")
+                    CastService.set(CastService.LINKING, L10n.pick(isEn(), "正在验证配对码", "Verifying pairing code"))
                     result.success(null)
                 }
                 "startCapture" -> {
@@ -139,24 +145,26 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "openAccessibilitySettings" -> {
+                    val en = isEn()
                     if (ControlService.instance != null) {
-                        showToast("无障碍操控已开启")
+                        showToast(L10n.pick(en, "无障碍操控已开启", "Accessibility control is already enabled"))
                     } else {
-                        showToast("请在无障碍设置中找到并开启 MCAST", long = true)
+                        showToast(L10n.pick(en, "请在无障碍设置中找到并开启 MCAST", "Find and enable MCAST in Accessibility Settings"), long = true)
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                     result.success(null)
                 }
                 "requestAudioPermission" -> {
+                    val en = isEn()
                     when {
                         hasPerm(Manifest.permission.RECORD_AUDIO) ->
-                            showToast("系统声音权限已授权")
+                            showToast(L10n.pick(en, "系统声音权限已授权", "System audio permission granted"))
                         isPermanentlyDenied(Manifest.permission.RECORD_AUDIO) ->
-                            openAppSettingsWithToast("系统声音权限已被拒绝，请在应用设置中开启麦克风权限")
+                            openAppSettingsWithToast(L10n.pick(en, "系统声音权限已被拒绝，请在应用设置中开启麦克风权限", "Audio permission denied. Enable Microphone in App Settings."))
                         else -> {
                             pendingAction = "audio"
                             markAsked(listOf(Manifest.permission.RECORD_AUDIO))
-                            showToast("请授予麦克风权限以同步手机声音")
+                            showToast(L10n.pick(en, "请授予麦克风权限以同步手机声音", "Grant Microphone permission to stream phone audio"))
                             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_PERMISSIONS)
                         }
                     }
@@ -164,7 +172,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "forgetPeers" -> {
                     Identity.forgetAll(this)
-                    showToast("已清除配对记录")
+                    showToast(L10n.pick(isEn(), "已清除配对记录", "Cleared paired devices"))
                     result.success(null)
                 }
                 "setTransportMode" -> {
@@ -186,6 +194,13 @@ class MainActivity : FlutterActivity() {
                 "setThemeMode" -> {
                     val tm = (call.argument<Int>("mode") ?: 0).coerceIn(0, 2)
                     prefs().edit().putInt(KEY_THEME_MODE, tm).apply()
+                    emitState()
+                    result.success(null)
+                }
+                "setLanguage" -> {
+                    val lang = (call.argument<Int>("lang") ?: 0).coerceIn(0, 2)
+                    prefs().edit().putInt(KEY_LANGUAGE, lang).apply()
+                    CastService.language = lang
                     emitState()
                     result.success(null)
                 }
@@ -222,6 +237,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        CastService.language = savedLanguage()
         CastService.listener = ::emitState
         emitState()
     }
@@ -251,6 +267,7 @@ class MainActivity : FlutterActivity() {
             "transportMode" to savedMode(),
             "manualIp" to savedManualIp(),
             "themeMode" to savedThemeMode(),
+            "language" to savedLanguage(),
             "hotspotActive" to CastService.hotspotActive,
             "hotspotSsid" to CastService.hotspotSsid,
             "hotspotPass" to CastService.hotspotPass,
@@ -266,36 +283,40 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun startHotspotFlow() {
+        val en = isEn()
+        CastService.language = savedLanguage()
         if (!isWifiEnabled()) {
-            showToast("请先开启手机 Wi-Fi 后再开启本地热点", long = true)
+            showToast(L10n.pick(en, "请先开启手机 Wi-Fi 后再开启本地热点", "Turn on Wi-Fi before starting local hotspot"), long = true)
             return
         }
         if (!hasPerm(Manifest.permission.NEARBY_WIFI_DEVICES)) {
             if (isPermanentlyDenied(Manifest.permission.NEARBY_WIFI_DEVICES)) {
-                openAppSettingsWithToast("附近设备权限已被拒绝，请在应用设置中开启后再开热点")
+                openAppSettingsWithToast(L10n.pick(en, "附近设备权限已被拒绝，请在应用设置中开启后再开热点", "Nearby Devices denied. Enable it in App Settings for hotspot."))
                 return
             }
             pendingAction = "hotspot"
             markAsked(listOf(Manifest.permission.NEARBY_WIFI_DEVICES))
-            showToast("请授予附近设备权限以开启本地热点")
+            showToast(L10n.pick(en, "请授予附近设备权限以开启本地热点", "Grant Nearby Devices permission to start hotspot"))
             requestPermissions(arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES), REQ_PERMISSIONS)
             return
         }
         if (!isLocationEnabled()) {
-            showToast("建议开启系统定位服务，部分机型本地热点依赖定位", long = true)
+            showToast(L10n.pick(en, "建议开启系统定位服务，部分机型本地热点依赖定位", "Turn on Location if hotspot fails on your device"), long = true)
         }
         pendingAction = null
         CastService.startHotspot(this)
     }
 
     private fun startConnectFlow() {
+        val en = isEn()
+        CastService.language = savedLanguage()
         val mode = savedMode()
         if (mode == 0 && !isWifiEnabled()) {
-            showToast("请先开启手机 Wi-Fi 后再使用直接连接", long = true)
+            showToast(L10n.pick(en, "请先开启手机 Wi-Fi 后再使用直接连接", "Turn on Wi-Fi to use Direct mode"), long = true)
             return
         }
         if (mode == 0 && isPermanentlyDenied(Manifest.permission.NEARBY_WIFI_DEVICES)) {
-            openAppSettingsWithToast("附近设备权限已被拒绝，请在应用设置中开启后再连接")
+            openAppSettingsWithToast(L10n.pick(en, "附近设备权限已被拒绝，请在应用设置中开启后再连接", "Nearby Devices denied. Enable it in App Settings to connect."))
             return
         }
         val toRequest = mutableListOf<String>()
@@ -318,14 +339,14 @@ class MainActivity : FlutterActivity() {
             askedOptional = true
             pendingAction = "connect"
             markAsked(toRequest)
-            val labels = toRequest.joinToString("、") { permLabel(it) }
-            showToast("请授予${labels}权限以正常使用投屏", long = true)
+            val labels = toRequest.joinToString(L10n.pick(en, "、", ", ")) { permLabel(it) }
+            showToast(L10n.pick(en, "请授予${labels}权限以正常使用投屏", "Grant $labels for full casting features"), long = true)
             requestPermissions(toRequest.toTypedArray(), REQ_PERMISSIONS)
             return
         }
         val missing = missingOptionalSummary(mode)
         if (missing.isNotEmpty()) {
-            showToast(missing.joinToString("、"), long = true)
+            showToast(missing.joinToString(L10n.pick(en, "、", ", ")), long = true)
         }
         pendingAction = null
         askedCapture = false
@@ -336,38 +357,39 @@ class MainActivity : FlutterActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         emitState()
         if (requestCode != REQ_PERMISSIONS) return
+        val en = isEn()
         val action = pendingAction
         pendingAction = null
         when (action) {
             "audio" -> {
                 if (hasPerm(Manifest.permission.RECORD_AUDIO)) {
-                    showToast("系统声音权限已授权")
+                    showToast(L10n.pick(en, "系统声音权限已授权", "System audio permission granted"))
                 } else {
-                    showToast("未授予系统声音权限，投屏将不会同步手机声音", long = true)
+                    showToast(L10n.pick(en, "未授予系统声音权限，投屏将不会同步手机声音", "Audio permission denied; sound will not stream"), long = true)
                 }
             }
             "hotspot" -> {
                 if (hasPerm(Manifest.permission.NEARBY_WIFI_DEVICES)) {
                     CastService.startHotspot(this)
                 } else {
-                    CastService.hotspotError = "需要附近设备权限才能开启本地热点"
+                    CastService.hotspotError = L10n.pick(en, "需要附近设备权限才能开启本地热点", "Nearby Devices permission required for hotspot")
                     CastService.notifyUi()
-                    showToast("未授予附近设备权限，无法开启本地热点", long = true)
+                    showToast(L10n.pick(en, "未授予附近设备权限，无法开启本地热点", "Nearby Devices denied; cannot start hotspot"), long = true)
                 }
             }
             "connect" -> {
                 if (CastService.state != CastService.IDLE) return
                 val mode = savedMode()
                 if (mode == 0 && !hasPerm(Manifest.permission.NEARBY_WIFI_DEVICES)) {
-                    CastService.set(CastService.IDLE, "需要附近设备权限才能连接电脑")
-                    showToast("未授予附近设备权限，无法使用直接连接", long = true)
+                    CastService.set(CastService.IDLE, L10n.pick(en, "需要附近设备权限才能连接电脑", "Nearby Devices permission required to connect"))
+                    showToast(L10n.pick(en, "未授予附近设备权限，无法使用直接连接", "Nearby Devices denied; Direct mode unavailable"), long = true)
                     return
                 }
                 val denied = permissions.indices
                     .filter { grantResults.getOrNull(it) != PackageManager.PERMISSION_GRANTED }
                     .map { permLabel(permissions[it]) }
                 if (denied.isNotEmpty()) {
-                    showToast("未授予${denied.joinToString("、")}权限，部分功能将受限", long = true)
+                    showToast(L10n.pick(en, "未授予${denied.joinToString("、")}权限，部分功能将受限", "Denied ${denied.joinToString(", ")}; some features limited"), long = true)
                 }
                 askedCapture = false
                 CastService.start(this, mode, savedManualIp())
@@ -399,7 +421,7 @@ class MainActivity : FlutterActivity() {
                         .putExtra("data", data)
                 )
             } else {
-                showToast("未授予录屏权限，请点击「开始投屏」重新允许", long = true)
+                showToast(L10n.pick(isEn(), "未授予录屏权限，请点击「开始投屏」重新允许", "Screen capture denied. Tap Start Casting to allow."), long = true)
             }
         } else if (requestCode == REQ_PICK_FILE && resultCode == RESULT_OK && data?.data != null) {
             val uri = data.data!!
@@ -425,15 +447,15 @@ class MainActivity : FlutterActivity() {
             contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(tmp).use { out -> input.copyTo(out) }
             } ?: run {
-                CastService.fileStatus = "无法读取所选文件"
+                CastService.fileStatus = L10n.pick(isEn(), "无法读取所选文件", "Cannot read selected file")
                 CastService.notifyUi()
                 return
             }
-            CastService.fileStatus = "准备发送 $name"
+            CastService.fileStatus = L10n.pick(isEn(), "准备发送 $name", "Preparing $name")
             CastService.notifyUi()
             Core.sendFile(tmp.absolutePath, name)
         } catch (t: Throwable) {
-            CastService.fileStatus = "读取文件失败"
+            CastService.fileStatus = L10n.pick(isEn(), "读取文件失败", "Failed to read file")
             CastService.notifyUi()
         }
     }

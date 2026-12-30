@@ -211,6 +211,7 @@ internal object LanLink {
         mode: Int,
         manualIp: String,
         pairId: ByteArray?,
+        en: Boolean,
         stopping: () -> Boolean,
         onStatus: (String) -> Unit,
     ): Array<String>? {
@@ -225,10 +226,10 @@ internal object LanLink {
 
         if (trimmedIp.isNotEmpty()) {
             if (!isValidIpv4(trimmedIp)) {
-                onStatus("电脑 IP 格式无效")
+                onStatus(L10n.pick(en, "电脑 IP 格式无效", "Invalid PC IPv4 address"))
                 return null
             }
-            onStatus("正在连接 $trimmedIp")
+            onStatus(L10n.pick(en, "正在连接 $trimmedIp", "Connecting to $trimmedIp"))
             val target = try { InetAddress.getByName(trimmedIp) } catch (_: Throwable) { return null }
             openSocket(false).use { sock ->
                 if (handshakeTarget(sock, target, mode, hint, name, stopping, attempts = 15, waitMs = 500)) {
@@ -240,14 +241,18 @@ internal object LanLink {
 
         val initialTargets = collectTargets(context)
         if (!initialTargets.hasLanIface) {
-            onStatus("未检测到局域网，请先连接 Wi-Fi 或开启热点")
+            onStatus(L10n.pick(en, "未检测到局域网，请先连接 Wi-Fi 或开启热点", "No LAN found. Connect to Wi-Fi or enable hotspot"))
             return null
         }
 
         val req = encodeDiscoverReq(mode, hint, name)
         val buf = ByteArray(256)
         val dp = DatagramPacket(buf, buf.size)
-        val searchingText = if (mode == 2) "正在通过热点查找电脑" else "正在同网查找电脑"
+        val searchingText = if (mode == 2) {
+            L10n.pick(en, "正在通过热点查找电脑", "Searching for PC on hotspot")
+        } else {
+            L10n.pick(en, "正在同网查找电脑", "Searching for PC on LAN")
+        }
         val failedPeers = HashMap<String, Long>()
         onStatus(searchingText)
 
@@ -260,7 +265,7 @@ internal object LanLink {
                     lastSend = now
                     val cur = collectTargets(context)
                     if (!cur.hasLanIface) {
-                        onStatus("未检测到局域网，请先连接 Wi-Fi 或开启热点")
+                        onStatus(L10n.pick(en, "未检测到局域网，请先连接 Wi-Fi 或开启热点", "No LAN found. Connect to Wi-Fi or enable hotspot"))
                         return null
                     }
                     for (t in cur.targets) {
@@ -293,7 +298,7 @@ internal object LanLink {
                 if (failedAt != null && System.currentTimeMillis() - failedAt < 5_000L) {
                     continue
                 }
-                onStatus("正在连接 $pcName ($pcIp)")
+                onStatus(L10n.pick(en, "正在连接 $pcName ($pcIp)", "Connecting to $pcName ($pcIp)"))
                 if (handshakeTarget(sock, dp.address, mode, hint, name, stopping, attempts = 6, waitMs = 400)) {
                     return arrayOf("0.0.0.0", pcIp)
                 }

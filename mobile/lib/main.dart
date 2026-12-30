@@ -16,23 +16,59 @@ class McastMobileApp extends StatefulWidget {
   State<McastMobileApp> createState() => _McastMobileAppState();
 }
 
-class _McastMobileAppState extends State<McastMobileApp> {
+class _McastMobileAppState extends State<McastMobileApp> with WidgetsBindingObserver {
   ThemeMode _themeMode = ThemeMode.system;
+  int _language = McastLanguage.system;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (_language == McastLanguage.system) {
+      setState(() {});
+    }
+  }
 
   void _setThemeMode(ThemeMode next) {
     if (_themeMode == next) return;
     setState(() => _themeMode = next);
   }
 
+  void _setLanguage(int next) {
+    final norm = McastLanguage.normalize(next);
+    if (_language == norm) return;
+    setState(() => _language = norm);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'MCAST',
-      debugShowCheckedModeBanner: false,
-      theme: mcastTheme(),
-      darkTheme: mcastDarkTheme(),
-      themeMode: _themeMode,
-      home: MobileHomePage(onThemeModeChanged: _setThemeMode),
+    final isEnglish = McastLanguage.resolveIsEnglish(
+      _language,
+      WidgetsBinding.instance.platformDispatcher.locale,
+    );
+    return McastL10n(
+      isEnglish: isEnglish,
+      child: MaterialApp(
+        title: 'MCAST',
+        debugShowCheckedModeBanner: false,
+        theme: mcastTheme(),
+        darkTheme: mcastDarkTheme(),
+        themeMode: _themeMode,
+        home: MobileHomePage(
+          onThemeModeChanged: _setThemeMode,
+          onLanguageChanged: _setLanguage,
+        ),
+      ),
     );
   }
 }
@@ -49,6 +85,7 @@ class _MobileState {
     this.transportMode = McastTransportMode.direct,
     this.manualIp = '',
     this.themeMode = McastThemeMode.system,
+    this.language = McastLanguage.system,
     this.hotspotActive = false,
     this.hotspotSsid = '',
     this.hotspotPass = '',
@@ -65,6 +102,7 @@ class _MobileState {
   final int transportMode;
   final String manualIp;
   final int themeMode;
+  final int language;
   final bool hotspotActive;
   final String hotspotSsid;
   final String hotspotPass;
@@ -88,6 +126,7 @@ class _MobileState {
       transportMode: (map['transportMode'] as int?) ?? McastTransportMode.direct,
       manualIp: (map['manualIp'] as String?) ?? '',
       themeMode: (map['themeMode'] as int?) ?? McastThemeMode.system,
+      language: McastLanguage.normalize((map['language'] as int?) ?? McastLanguage.system),
       hotspotActive: (map['hotspotActive'] as bool?) ?? false,
       hotspotSsid: (map['hotspotSsid'] as String?) ?? '',
       hotspotPass: (map['hotspotPass'] as String?) ?? '',
@@ -97,9 +136,14 @@ class _MobileState {
 }
 
 class MobileHomePage extends StatefulWidget {
-  const MobileHomePage({super.key, this.onThemeModeChanged});
+  const MobileHomePage({
+    super.key,
+    this.onThemeModeChanged,
+    this.onLanguageChanged,
+  });
 
   final ValueChanged<ThemeMode>? onThemeModeChanged;
+  final ValueChanged<int>? onLanguageChanged;
 
   @override
   State<MobileHomePage> createState() => _MobileHomePageState();
@@ -127,6 +171,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
   void _applyState(_MobileState next) {
     if (!mounted) return;
     final prevTheme = _state.themeMode;
+    final prevLang = _state.language;
     setState(() {
       _state = next;
       if (!next.needsCode && _code.isNotEmpty) {
@@ -135,6 +180,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
     });
     if (next.themeMode != prevTheme) {
       widget.onThemeModeChanged?.call(McastThemeMode.toFlutterThemeMode(next.themeMode));
+    }
+    if (next.language != prevLang) {
+      widget.onLanguageChanged?.call(next.language);
     }
   }
 
@@ -220,6 +268,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
         transportMode: _state.transportMode,
         manualIp: _state.manualIp,
         themeMode: mode,
+        language: _state.language,
         hotspotActive: _state.hotspotActive,
         hotspotSsid: _state.hotspotSsid,
         hotspotPass: _state.hotspotPass,
@@ -228,6 +277,32 @@ class _MobileHomePageState extends State<MobileHomePage> {
     });
     widget.onThemeModeChanged?.call(McastThemeMode.toFlutterThemeMode(mode));
     await _method.invokeMethod('setThemeMode', {'mode': mode});
+  }
+
+  Future<void> _setLanguage(int lang) async {
+    final norm = McastLanguage.normalize(lang);
+    HapticFeedback.selectionClick();
+    setState(() {
+      _state = _MobileState(
+        state: _state.state,
+        status: _state.status,
+        stats: _state.stats,
+        controlEnabled: _state.controlEnabled,
+        audioGranted: _state.audioGranted,
+        pairIdShort: _state.pairIdShort,
+        fileStatus: _state.fileStatus,
+        transportMode: _state.transportMode,
+        manualIp: _state.manualIp,
+        themeMode: _state.themeMode,
+        language: norm,
+        hotspotActive: _state.hotspotActive,
+        hotspotSsid: _state.hotspotSsid,
+        hotspotPass: _state.hotspotPass,
+        hotspotError: _state.hotspotError,
+      );
+    });
+    widget.onLanguageChanged?.call(norm);
+    await _method.invokeMethod('setLanguage', {'lang': norm});
   }
 
   Future<void> _toggleHotspot() async {
@@ -305,6 +380,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
 
           final validIp = draft.trim().isNotEmpty && _isValidIpv4(draft);
           final p = McastColors.of(ctx);
+          final t = McastStrings.of(ctx);
 
           return Dialog(
             backgroundColor: Colors.transparent,
@@ -330,7 +406,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         Row(
                           children: [
                             Text(
-                              '手动输入电脑 IP',
+                              t.mobileManualIpTitle,
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
@@ -349,7 +425,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 ),
                               ),
                               child: Text(
-                                validIp ? '格式有效' : 'IPv4',
+                                validIp ? t.mobileValidIp : 'IPv4',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
@@ -374,7 +450,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             ),
                           ),
                           child: Text(
-                            draft.isEmpty ? '例如 192.168.0.103' : draft,
+                            draft.isEmpty ? t.mobileIpHint : draft,
                             key: const ValueKey('ip-draft-text'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -463,7 +539,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                     border: Border.all(color: p.borderStrong, width: 1),
                                   ),
                                   child: Text(
-                                    '恢复自动',
+                                    t.mobileUseAuto,
                                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.ink),
                                   ),
                                 ),
@@ -476,7 +552,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 onTap: () async {
                                   final v = draft.trim();
                                   if (v.isNotEmpty && !_isValidIpv4(v)) {
-                                    setModalState(() => err = '请输入有效的 IPv4 地址');
+                                    setModalState(() => err = t.mobileIpError);
                                     return;
                                   }
                                   await _method.invokeMethod('setManualIp', {'ip': v});
@@ -492,7 +568,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                     border: Border.all(color: p.buttonBorderStrong, width: 1),
                                   ),
                                   child: Text(
-                                    '确认',
+                                    t.confirm,
                                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.onAction),
                                   ),
                                 ),
@@ -517,6 +593,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
       context: context,
       builder: (ctx) {
         final p = McastColors.of(ctx);
+        final t = McastStrings.of(ctx);
         return Dialog(
           backgroundColor: Colors.transparent,
           insetPadding: const EdgeInsets.symmetric(horizontal: 28),
@@ -593,7 +670,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           spliceColor: p.signalBlue,
                           spliceWidth: 26,
                           child: Text(
-                            '前往发布页',
+                            t.releases,
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
@@ -616,7 +693,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             border: Border.all(color: p.borderStrong, width: 1),
                           ),
                           child: Text(
-                            '关闭',
+                            t.close,
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
@@ -636,11 +713,11 @@ class _MobileHomePageState extends State<MobileHomePage> {
     );
   }
 
-  String _primaryLabel() {
-    if (_state.isIdle) return '连接电脑';
-    if (_state.needsCode) return '验证配对';
-    if (_state.isReady) return '开始投屏';
-    return '断开连接';
+  String _primaryLabel(McastStrings t) {
+    if (_state.isIdle) return t.mobileConnect;
+    if (_state.needsCode) return t.mobileVerifyPair;
+    if (_state.isReady) return t.mobileStartCast;
+    return t.mobileDisconnect;
   }
 
   Color _accentPigment(McastPalette p) {
@@ -654,14 +731,6 @@ class _MobileHomePageState extends State<MobileHomePage> {
     if (_state.needsCode) return p.warn;
     if (_state.isReady || _state.isLinking) return p.deepOcean;
     return p.steelMid;
-  }
-
-  String _statusLabel() {
-    if (_state.isCasting) return '投屏中';
-    if (_state.isReady) return '待录屏';
-    if (_state.needsCode) return '待配对';
-    if (_state.isLinking) return '连接中';
-    return '未连接';
   }
 
   ({Color fill, Color splice, String icon}) _actionStyle(McastPalette p) {
@@ -678,7 +747,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
     return (fill: p.danger, splice: p.coverInk, icon: 'power');
   }
 
-  Widget _buildUpperStage(McastPalette p, EdgeInsets pad, Color pigment, Color stripe) {
+  Widget _buildUpperStage(McastPalette p, McastStrings t, EdgeInsets pad, Color pigment, Color stripe) {
+    final badge = t.mobileStatusBadge(_state.state);
+    final hasIdleMessage = _state.isIdle && !t.isIdlePlaceholder(_state.status);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -737,8 +808,8 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 180),
                           child: Text(
-                            _statusLabel(),
-                            key: ValueKey(_statusLabel()),
+                            badge,
+                            key: ValueKey(badge),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -756,11 +827,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
         ),
 
         // Bottom live status / telemetry overlay docked cleanly above the divider
-        if (!_state.isIdle ||
-            (_state.status.isNotEmpty &&
-                _state.status != '未连接' &&
-                _state.status != '已断开') ||
-            _state.stats.isNotEmpty)
+        if (!_state.isIdle || hasIdleMessage || _state.stats.isNotEmpty)
           Positioned(
             left: 26,
             right: 20,
@@ -779,10 +846,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (_state.isIdle &&
-                          _state.status.isNotEmpty &&
-                          _state.status != '未连接' &&
-                          _state.status != '已断开')
+                      if (hasIdleMessage)
                         Container(width: 3.5, color: p.danger),
                       Expanded(
                         child: Padding(
@@ -791,12 +855,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (!_state.isIdle ||
-                                  (_state.status.isNotEmpty &&
-                                      _state.status != '未连接' &&
-                                      _state.status != '已断开'))
+                              if (!_state.isIdle || hasIdleMessage)
                                 Text(
-                                  _state.status,
+                                  t.localizeNativeText(_state.status),
                                   style: TextStyle(
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w700,
@@ -804,10 +865,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   ),
                                 ),
                               if (_state.stats.isNotEmpty) ...[
-                                if (!_state.isIdle ||
-                                    (_state.status.isNotEmpty &&
-                                        _state.status != '未连接' &&
-                                        _state.status != '已断开'))
+                                if (!_state.isIdle || hasIdleMessage)
                                   const SizedBox(height: 5),
                                 Text(
                                   _state.stats,
@@ -834,7 +892,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
     );
   }
 
-  Widget _buildControlDeck(McastPalette p, double width) {
+  Widget _buildControlDeck(McastPalette p, McastStrings t, double width) {
     final action = _actionStyle(p);
     final canClearPair = _state.pairIdShort.isNotEmpty && _state.isIdle;
     final narrow = width < 340;
@@ -881,7 +939,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                       ? p.deepOcean
                                       : p.surface,
                                   child: Text(
-                                    McastTransportMode.items[i].shortLabel,
+                                    t.transportModeLabel(McastTransportMode.items[i].value),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -917,7 +975,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             IconParkIcon(action.icon, size: 22, color: p.onAction),
                             const SizedBox(width: 10),
                             Text(
-                              _primaryLabel(),
+                              _primaryLabel(t),
                               style: TextStyle(
                                 fontSize: 17.5,
                                 fontWeight: FontWeight.w700,
@@ -947,7 +1005,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         Container(width: 8, height: 4, color: p.ink),
                         const SizedBox(width: 7),
                         Text(
-                          '设备与权限',
+                          t.mobileSectionDevices,
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
@@ -973,7 +1031,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 IconParkIcon('about', size: 13, color: p.ink),
                                 const SizedBox(width: 5),
                                 Text(
-                                  '关于',
+                                  t.about,
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
@@ -990,16 +1048,16 @@ class _MobileHomePageState extends State<MobileHomePage> {
                     if (narrow) ...[
                       _SettingTile(
                         icon: 'setting-two',
-                        title: '无障碍操控',
-                        status: _state.controlEnabled ? '已开启' : '点击开启',
+                        title: t.mobileAccessibility,
+                        status: _state.controlEnabled ? t.mobileOn : t.mobileTapEnable,
                         ok: _state.controlEnabled,
                         onTap: () => _method.invokeMethod('openAccessibilitySettings'),
                       ),
                       const SizedBox(height: 10),
                       _SettingTile(
                         icon: 'volume-notice',
-                        title: '系统声音',
-                        status: _state.audioGranted ? '已授权' : '点击授权',
+                        title: t.mobileAudio,
+                        status: _state.audioGranted ? t.mobileGranted : t.mobileTapGrant,
                         ok: _state.audioGranted,
                         onTap: () => _method.invokeMethod('requestAudioPermission'),
                       ),
@@ -1009,8 +1067,8 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           Expanded(
                             child: _SettingTile(
                               icon: 'setting-two',
-                              title: '无障碍操控',
-                              status: _state.controlEnabled ? '已开启' : '点击开启',
+                              title: t.mobileAccessibility,
+                              status: _state.controlEnabled ? t.mobileOn : t.mobileTapEnable,
                               ok: _state.controlEnabled,
                               onTap: () => _method.invokeMethod('openAccessibilitySettings'),
                             ),
@@ -1019,8 +1077,8 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           Expanded(
                             child: _SettingTile(
                               icon: 'volume-notice',
-                              title: '系统声音',
-                              status: _state.audioGranted ? '已授权' : '点击授权',
+                              title: t.mobileAudio,
+                              status: _state.audioGranted ? t.mobileGranted : t.mobileTapGrant,
                               ok: _state.audioGranted,
                               onTap: () => _method.invokeMethod('requestAudioPermission'),
                             ),
@@ -1040,7 +1098,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           Container(width: 4, height: 14, color: p.deepOcean),
                           const SizedBox(width: 8),
                           Text(
-                            '外观主题',
+                            t.mobileTheme,
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
@@ -1073,13 +1131,81 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                               ? p.deepOcean
                                               : p.surface,
                                           child: Text(
-                                            McastThemeMode.items[i].label,
+                                            t.themeModeLabel(McastThemeMode.items[i].value),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w700,
                                               color: _state.themeMode == McastThemeMode.items[i].value
+                                                  ? p.onAction
+                                                  : p.ink,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+                      decoration: BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(McastRadius.sm),
+                        border: Border.all(color: p.borderStrong, width: 1),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(width: 4, height: 14, color: p.deepOcean),
+                          const SizedBox(width: 8),
+                          Text(
+                            t.mobileLanguage,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: p.ink,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: p.bg,
+                                borderRadius: BorderRadius.circular(McastRadius.sm),
+                                border: Border.all(color: p.borderStrong, width: 1),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Row(
+                                children: [
+                                  for (int i = 0; i < McastLanguage.items.length; i++) ...[
+                                    if (i > 0) Container(width: 1, color: p.border),
+                                    Expanded(
+                                      child: GestureDetector(
+                                        key: ValueKey('mobile-lang-${McastLanguage.items[i].value}'),
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () => _setLanguage(McastLanguage.items[i].value),
+                                        child: AnimatedContainer(
+                                          duration: const Duration(milliseconds: 120),
+                                          alignment: Alignment.center,
+                                          color: _state.language == McastLanguage.items[i].value
+                                              ? p.deepOcean
+                                              : p.surface,
+                                          child: Text(
+                                            t.languageLabel(McastLanguage.items[i].value),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: _state.language == McastLanguage.items[i].value
                                                   ? p.onAction
                                                   : p.ink,
                                             ),
@@ -1111,7 +1237,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '目标电脑 IP',
+                                    t.mobileTargetIp,
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
@@ -1120,7 +1246,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    _state.manualIp.isNotEmpty ? _state.manualIp : '自动发现',
+                                    _state.manualIp.isNotEmpty ? _state.manualIp : t.mobileAutoDiscover,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -1147,7 +1273,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   border: Border.all(color: p.borderStrong, width: 1),
                                 ),
                                 child: Text(
-                                  '手动 IP',
+                                  t.mobileManualIp,
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
@@ -1166,7 +1292,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         active: _state.hotspotActive,
                         ssid: _state.hotspotSsid,
                         pass: _state.hotspotPass,
-                        error: _state.hotspotError,
+                        error: t.localizeNativeText(_state.hotspotError),
                         onToggle: _toggleHotspot,
                       ),
                       const SizedBox(height: 10),
@@ -1195,7 +1321,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      '发送文件到电脑',
+                                      t.mobileSendFile,
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w700,
@@ -1205,8 +1331,8 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                     const SizedBox(height: 2),
                                     Text(
                                       _state.fileStatus.isNotEmpty
-                                          ? _state.fileStatus
-                                          : '接收文件自动保存至 Download/MCAST',
+                                          ? t.localizeNativeText(_state.fileStatus)
+                                          : t.mobileRecvHint,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -1248,7 +1374,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '已配对电脑',
+                                    t.mobilePairedPc,
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: p.textMuted,
@@ -1257,7 +1383,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    _state.pairIdShort.isNotEmpty ? _state.pairIdShort : '尚未配对',
+                                    _state.pairIdShort.isNotEmpty ? _state.pairIdShort : t.mobileUnpaired,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -1291,7 +1417,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   ),
                                 ),
                                 child: Text(
-                                  '清除配对',
+                                  t.mobileClearPair,
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
@@ -1314,7 +1440,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
     );
   }
 
-  Widget _buildPairingDeck(McastPalette p, double width) {
+  Widget _buildPairingDeck(McastPalette p, McastStrings t, double width) {
     final slotGap = width < 340 ? 6.0 : 8.0;
     final ready = _code.length == 6;
 
@@ -1352,7 +1478,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                     Container(width: 8, height: 4, color: p.warn),
                     const SizedBox(width: 7),
                     Text(
-                      '输入 6 位配对码',
+                      t.mobileEnterCode,
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
@@ -1434,7 +1560,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         Expanded(
                           child: _KeypadButton(
                             key: const ValueKey('keypad-clear'),
-                            label: '清空',
+                            label: t.mobileClear,
                             secondary: true,
                             enabled: _code.isNotEmpty,
                             onTap: _clearCode,
@@ -1480,7 +1606,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           border: Border.all(color: p.borderStrong, width: 1.2),
                         ),
                         child: Text(
-                          '取消',
+                          t.cancel,
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
@@ -1510,7 +1636,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                               IconParkIcon('protect', size: 20, color: p.onAction),
                               const SizedBox(width: 8),
                               Text(
-                                '验证配对',
+                                t.mobileVerifyPair,
                                 style: TextStyle(
                                   fontSize: 16.5,
                                   fontWeight: FontWeight.w700,
@@ -1536,6 +1662,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pigment = _accentPigment(p);
     final stripe = _stripeColor(p);
@@ -1567,14 +1694,14 @@ class _MobileHomePageState extends State<MobileHomePage> {
                       Expanded(
                         child: ConstrainedBox(
                           constraints: BoxConstraints(minHeight: minStageHeight),
-                          child: _buildUpperStage(p, pad, pigment, stripe),
+                          child: _buildUpperStage(p, t, pad, pigment, stripe),
                         ),
                       ),
                       Container(height: 1, color: p.borderStrong),
                       if (_state.needsCode)
-                        _buildPairingDeck(p, constraints.maxWidth)
+                        _buildPairingDeck(p, t, constraints.maxWidth)
                       else
-                        _buildControlDeck(p, constraints.maxWidth),
+                        _buildControlDeck(p, t, constraints.maxWidth),
                     ],
                   ),
                 ),
@@ -1680,6 +1807,7 @@ class _MobileHotspotCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       decoration: BoxDecoration(
@@ -1696,7 +1824,7 @@ class _MobileHotspotCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '手机本地热点',
+                  t.mobileHotspotTitle,
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
@@ -1718,7 +1846,7 @@ class _MobileHotspotCard extends StatelessWidget {
                     border: Border.all(color: active ? p.danger : p.buttonBorderStrong, width: 1),
                   ),
                   child: Text(
-                    active ? '关闭热点' : '开启本地热点',
+                    active ? t.mobileHotspotStop : t.mobileHotspotStart,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -1731,15 +1859,15 @@ class _MobileHotspotCard extends StatelessWidget {
           ),
           if (active) ...[
             const SizedBox(height: 8),
-            _MobileCopyLine(label: '热点名称', value: ssid),
+            _MobileCopyLine(label: t.hotspotName, value: ssid),
             if (pass.isNotEmpty) ...[
               const SizedBox(height: 5),
-              _MobileCopyLine(label: '热点密码', value: pass),
+              _MobileCopyLine(label: t.hotspotPassword, value: pass),
             ],
           ] else ...[
             const SizedBox(height: 6),
             Text(
-              '也可直接连接电脑开启的热点',
+              t.mobileHotspotOrPc,
               style: TextStyle(fontSize: 11.5, color: p.textSecondary, fontWeight: FontWeight.w500),
             ),
             if (error.isNotEmpty) ...[

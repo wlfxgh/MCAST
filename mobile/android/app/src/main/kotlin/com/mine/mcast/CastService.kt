@@ -59,6 +59,7 @@ class CastService : Service() {
         @Volatile var stats = ""
         @Volatile var fileStatus = ""
         @Volatile var transportMode = 0
+        @Volatile var language = 0
         @Volatile var hotspotActive = false
         @Volatile var hotspotSsid = ""
         @Volatile var hotspotPass = ""
@@ -139,6 +140,7 @@ class CastService : Service() {
     private var currentPairId: ByteArray? = null
     private var foundDirectPcName: String? = null
     private var lastDirectError: String? = null
+    private fun en(): Boolean = L10n.isEnglish(language)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -149,11 +151,11 @@ class CastService : Service() {
         }
         when (intent.action) {
             "stop" -> {
-                shutdown("已断开")
+                shutdown(L10n.pick(en(), "已断开", "Disconnected"))
                 return START_NOT_STICKY
             }
             "start_hotspot" -> {
-                startForeground(1, note("正在开启本地热点"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                startForeground(1, note(L10n.pick(en(), "正在开启本地热点", "Starting local hotspot")), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
                 enableLocalHotspot()
                 return START_NOT_STICKY
             }
@@ -170,14 +172,14 @@ class CastService : Service() {
                 var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                 if (hasAudio) fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                startForeground(1, note("正在投屏"), fgsType)
+                startForeground(1, note(L10n.pick(en(), "正在投屏", "Casting")), fgsType)
                 val data = intent.getParcelableExtra("data", Intent::class.java)
                 val mp = data?.let {
                     getSystemService(MediaProjectionManager::class.java)
                         .getMediaProjection(intent.getIntExtra("code", 0), it)
                 }
                 if (mp != null && state == READY) {
-                    val cap = Capture(this, mp, maxShortSide) { main.post { shutdown("投屏已结束") } }
+                    val cap = Capture(this, mp, maxShortSide) { main.post { shutdown(L10n.pick(en(), "投屏已结束", "Casting ended")) } }
                     capture = cap
                     cap.start()
                     if (hasAudio) {
@@ -191,12 +193,14 @@ class CastService : Service() {
                             audioCapture = null
                         }
                     }
-                    set(CASTING, "正在投屏")
+                    set(CASTING, L10n.pick(en(), "正在投屏", "Casting"))
                     val missing = mutableListOf<String>()
-                    if (!hasAudio) missing.add("未授予系统声音权限")
-                    if (ControlService.instance == null) missing.add("未开启无障碍操控")
+                    if (!hasAudio) missing.add(L10n.pick(en(), "未授予系统声音权限", "Audio permission missing"))
+                    if (ControlService.instance == null) missing.add(L10n.pick(en(), "未开启无障碍操控", "Accessibility control off"))
                     if (missing.isNotEmpty()) {
-                        toast(this, "${missing.joinToString("、")}，部分功能将受限", long = true)
+                        val sep = L10n.pick(en(), "、", ", ")
+                        val suffix = L10n.pick(en(), "，部分功能将受限", "; some features limited")
+                        toast(this, "${missing.joinToString(sep)}$suffix", long = true)
                     }
                 }
                 return START_NOT_STICKY
@@ -207,7 +211,7 @@ class CastService : Service() {
         activeMode = reqMode
         activeManualIp = reqIp
         transportMode = reqMode
-        startForeground(1, note("正在连接电脑"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        startForeground(1, note(L10n.pick(en(), "正在连接电脑", "Connecting to PC")), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         if (worker != null) {
             if (stopping) pendingRestart = true
             return START_NOT_STICKY
@@ -215,10 +219,10 @@ class CastService : Service() {
         stopping = false
         pendingRestart = false
         val initStatus = when {
-            reqMode == 0 -> "正在查找电脑"
-            reqIp.isNotEmpty() -> "正在连接 $reqIp"
-            reqMode == 2 -> "正在通过热点查找电脑"
-            else -> "正在同网查找电脑"
+            reqMode == 0 -> L10n.pick(en(), "正在查找电脑", "Searching for PC")
+            reqIp.isNotEmpty() -> L10n.pick(en(), "正在连接 $reqIp", "Connecting to $reqIp")
+            reqMode == 2 -> L10n.pick(en(), "正在通过热点查找电脑", "Searching for PC on hotspot")
+            else -> L10n.pick(en(), "正在同网查找电脑", "Searching for PC on LAN")
         }
         set(LINKING, initStatus)
         worker = Thread(::runLink, "mcast-link").apply { start() }
@@ -227,7 +231,7 @@ class CastService : Service() {
 
     private fun note(text: String): Notification {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("cast", "投屏", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel("cast", L10n.pick(en(), "投屏", "Casting"), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, CastService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "cast")
@@ -236,12 +240,12 @@ class CastService : Service() {
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "断开", stop).build())
+            .addAction(Notification.Action.Builder(null, L10n.pick(en(), "断开", "Disconnect"), stop).build())
             .build()
     }
 
     private fun runLink() {
-        var reason = "已断开"
+        var reason = L10n.pick(en(), "已断开", "Disconnected")
         val mode = activeMode
         val manualIp = activeManualIp
         try {
@@ -255,35 +259,40 @@ class CastService : Service() {
                     mode,
                     manualIp,
                     Identity.lastPairId(this),
+                    en(),
                     { stopping },
                     { msg -> if (!stopping) set(LINKING, msg) },
                 )
             } ?: run {
+                val e = en()
                 val msg = when {
-                    stopping -> "已断开"
-                    mode == 0 && foundDirectPcName != null ->
-                        "已发现 $foundDirectPcName，但直连配对失败（${lastDirectError ?: "请重试或改用同网/热点连接"}）"
+                    stopping -> L10n.pick(e, "已断开", "Disconnected")
+                    mode == 0 && foundDirectPcName != null -> L10n.pick(
+                        e,
+                        "已发现 ${foundDirectPcName}，但直连配对失败（${lastDirectError ?: "请重试或改用同网/热点连接"}）",
+                        "Found ${foundDirectPcName}, but Direct pairing failed (${lastDirectError ?: "retry or try LAN/Hotspot"})",
+                    )
                     !lastDirectError.isNullOrBlank() -> lastDirectError!!
-                    else -> "没有找到电脑"
+                    else -> L10n.pick(e, "没有找到电脑", "No PC found")
                 }
                 throw IllegalStateException(msg)
             }
             var local = initial[0]
             var peer = initial[1]
             Clip.open(this)
-            set(LINKING, "正在建立加密连接")
+            set(LINKING, L10n.pick(en(), "正在建立加密连接", "Establishing encrypted link"))
             val recvDir = File(cacheDir, "mcast_recv").apply { mkdirs() }.absolutePath
             while (!stopping) {
                 switchTo = 0
                 if (!Core.start(local, peer, id.pub, Identity.trusted(this), recvDir)) {
-                    throw IllegalStateException("无法打开网络端口")
+                    throw IllegalStateException(L10n.pick(en(), "无法打开网络端口", "Failed to open network port"))
                 }
-                reason = runSession(id)
+                reason = L10n.coreReason(en(), runSession(id))
                 Core.stop()
                 if (mode != 0 || switchTo == 0 || stopping || ch == null) break
                 val next = relink(switchTo)
                 if (next == null) {
-                    reason = if (stopping) "已断开" else "切换信道失败"
+                    reason = if (stopping) L10n.pick(en(), "已断开", "Disconnected") else L10n.pick(en(), "切换信道失败", "Channel switch failed")
                     break
                 }
                 local = next[0]
@@ -359,7 +368,7 @@ class CastService : Service() {
             val b = e.copyOfRange(1, e.size)
             when (e[0].toInt()) {
                 Core.EV_SIGN -> Core.signature(id.sign(b))
-                Core.EV_NEED_CODE -> set(NEED_CODE, "请输入电脑上显示的配对码")
+                Core.EV_NEED_CODE -> set(NEED_CODE, L10n.pick(en(), "请输入电脑上显示的配对码", "Enter the code shown on PC"))
                 Core.EV_PAIRED -> if (b.size == 97) Identity.trust(this, b)
                 Core.EV_READY -> {
                     if (b.size >= 32) {
@@ -367,7 +376,7 @@ class CastService : Service() {
                         currentPairId = pid
                         Identity.markUsed(this, pid)
                     }
-                    set(if (capture == null) LINKING else CASTING, "正在检测连接质量")
+                    set(if (capture == null) LINKING else CASTING, L10n.pick(en(), "正在检测连接质量", "Probing link quality"))
                     lastStaFreq = staFreq()
                     lastStaCheck = System.currentTimeMillis()
                     readySent = true
@@ -381,13 +390,13 @@ class CastService : Service() {
                         10 -> {
                             val cap = capture
                             if (cap == null) {
-                                set(READY, "已连接，请允许录屏")
+                                set(READY, L10n.pick(en(), "已连接，请允许录屏", "Connected — allow screen capture"))
                                 Core.status(
                                     if (ControlService.instance == null) "已连接\n手机尚未开启操控权限"
                                     else "已连接\n请在手机上允许录屏"
                                 )
                             } else {
-                                set(CASTING, "正在投屏")
+                                set(CASTING, L10n.pick(en(), "正在投屏", "Casting"))
                                 cap.setStreaming(true)
                                 cap.requestKey()
                                 audioCapture?.setStreaming(true)
@@ -399,7 +408,7 @@ class CastService : Service() {
                             capture?.setStreaming(false)
                             audioCapture?.setStreaming(false)
                             Core.control(byteArrayOf(12))
-                            set(if (capture == null) LINKING else CASTING, "正在切换信道")
+                            set(if (capture == null) LINKING else CASTING, L10n.pick(en(), "正在切换信道", "Switching channel"))
                         }
                         14 -> Clip.instance?.copied(0)
                         15 -> if (b.size >= 3) {
@@ -442,28 +451,46 @@ class CastService : Service() {
             val st = j.optString("status", "")
             val path = j.optString("path", "")
             val error = j.optString("error", "")
+            val e = en()
             when (st) {
-                "queued" -> fileStatus = if (incoming) "等待接收 $name" else "等待发送 $name"
+                "queued" -> fileStatus = if (incoming) {
+                    L10n.pick(e, "等待接收 $name", "Incoming $name")
+                } else {
+                    L10n.pick(e, "等待发送 $name", "Queued $name")
+                }
                 "transferring" -> {
                     val pct = if (size > 0) (done * 100 / size).coerceIn(0, 100) else 100
-                    fileStatus = "${if (incoming) "正在接收" else "正在发送"} $name ($pct%)"
+                    fileStatus = if (incoming) {
+                        L10n.pick(e, "正在接收 $name ($pct%)", "Receiving $name ($pct%)")
+                    } else {
+                        L10n.pick(e, "正在发送 $name ($pct%)", "Sending $name ($pct%)")
+                    }
                 }
                 "done" -> {
                     if (incoming && path.isNotEmpty()) {
                         val saved = saveToDownloads(File(path), name)
-                        fileStatus = if (saved) "已接收 $name → Download/MCAST" else "保存失败: $name"
+                        fileStatus = if (saved) {
+                            L10n.pick(e, "已接收 $name → Download/MCAST", "Saved $name → Download/MCAST")
+                        } else {
+                            L10n.pick(e, "保存失败: $name", "Save failed: $name")
+                        }
                     } else {
                         deleteIfInSendCache(path)
-                        fileStatus = "已发送 $name"
+                        fileStatus = L10n.pick(e, "已发送 $name", "Sent $name")
                     }
                 }
                 "canceled" -> {
                     if (!incoming) deleteIfInSendCache(path)
-                    fileStatus = "已取消 $name"
+                    fileStatus = L10n.pick(e, "已取消 $name", "Canceled $name")
                 }
                 "failed" -> {
                     if (!incoming) deleteIfInSendCache(path)
-                    fileStatus = if (error.isNotEmpty()) "传输失败: $error" else "传输失败: $name"
+                    val localizedErr = L10n.coreReason(e, error)
+                    fileStatus = if (localizedErr.isNotEmpty()) {
+                        L10n.pick(e, "传输失败: $localizedErr", "Transfer failed: $localizedErr")
+                    } else {
+                        L10n.pick(e, "传输失败: $name", "Transfer failed: $name")
+                    }
                 }
             }
             notifyUi()
@@ -532,10 +559,10 @@ class CastService : Service() {
             pendingRestart = false
             stopping = false
             val restartStatus = when {
-                activeMode == 0 -> "正在查找电脑"
-                activeManualIp.isNotEmpty() -> "正在连接 $activeManualIp"
-                activeMode == 2 -> "正在通过热点查找电脑"
-                else -> "正在同网查找电脑"
+                activeMode == 0 -> L10n.pick(en(), "正在查找电脑", "Searching for PC")
+                activeManualIp.isNotEmpty() -> L10n.pick(en(), "正在连接 $activeManualIp", "Connecting to $activeManualIp")
+                activeMode == 2 -> L10n.pick(en(), "正在通过热点查找电脑", "Searching for PC on hotspot")
+                else -> L10n.pick(en(), "正在同网查找电脑", "Searching for PC on LAN")
             }
             set(LINKING, restartStatus)
             worker = Thread(::runLink, "mcast-link").apply { start() }
@@ -543,15 +570,21 @@ class CastService : Service() {
         }
         stopping = false
         set(IDLE, why)
-        if (why.isNotBlank() && why != "已断开" && why != "未连接" && why != "投屏已结束") {
-            if (why == "握手超时") {
-                toast(this, "加密握手超时，请检查电脑防火墙是否允许 MCAST 访问公用网络", long = true)
+        val idleNormal = why == "已断开" || why == "未连接" || why == "投屏已结束" ||
+            why == "Disconnected" || why == "Not connected" || why == "Casting ended"
+        if (why.isNotBlank() && !idleNormal) {
+            if (why == "握手超时" || why == "Handshake timed out") {
+                toast(
+                    this,
+                    L10n.pick(en(), "加密握手超时，请检查电脑防火墙是否允许 MCAST 访问公用网络", "Handshake timed out. Allow MCAST on Public networks in Windows Firewall."),
+                    long = true,
+                )
             } else {
                 toast(this, why, long = true)
             }
         }
         if (hotspotActive) {
-            startForeground(1, note("本地热点已开启：$hotspotSsid"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            startForeground(1, note(L10n.pick(en(), "本地热点已开启：$hotspotSsid", "Hotspot on: $hotspotSsid")), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             return
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -585,7 +618,7 @@ class CastService : Service() {
                         hotspotActive = true
                         hotspotError = ""
                         if (state == IDLE) {
-                            startForeground(1, note("本地热点已开启：$hotspotSsid"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                            startForeground(1, note(L10n.pick(en(), "本地热点已开启：$hotspotSsid", "Hotspot on: $hotspotSsid")), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
                         }
                         notifyUi()
                     }
@@ -607,14 +640,15 @@ class CastService : Service() {
                         hotspotActive = false
                         hotspotSsid = ""
                         hotspotPass = ""
+                        val e = en()
                         hotspotError = when (reason) {
                             WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE ->
-                                "请先关闭系统个人热点，或手动开启系统热点后连接"
+                                L10n.pick(e, "请先关闭系统个人热点，或手动开启系统热点后连接", "Turn off system hotspot first, or connect via system hotspot")
                             WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED ->
-                                "系统限制了本地热点，请手动开启系统热点"
+                                L10n.pick(e, "系统限制了本地热点，请手动开启系统热点", "Local hotspot blocked by system. Use system hotspot.")
                             WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL ->
-                                "当前无线信道不可用，请稍后重试"
-                            else -> "开启本地热点失败（错误码 $reason）"
+                                L10n.pick(e, "当前无线信道不可用，请稍后重试", "No Wi-Fi channel available. Retry shortly.")
+                            else -> L10n.pick(e, "开启本地热点失败（错误码 $reason）", "Failed to start local hotspot (code $reason)")
                         }
                         if (worker == null && state == IDLE) {
                             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -627,7 +661,7 @@ class CastService : Service() {
             )
         } catch (t: Throwable) {
             hotspotActive = false
-            hotspotError = "无法开启本地热点：${t.message ?: "权限或系统限制"}"
+            hotspotError = L10n.pick(en(), "无法开启本地热点：${t.message ?: "权限或系统限制"}", "Cannot start hotspot: ${t.message ?: "permission or system limit"}")
             if (worker == null && state == IDLE) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -666,7 +700,7 @@ class CastService : Service() {
         lastDirectError = null
         val wm = getSystemService(WifiManager::class.java)
         if (wm != null && !wm.isWifiEnabled) {
-            lastDirectError = "请先开启手机 Wi-Fi 后再直连"
+            lastDirectError = L10n.pick(en(), "请先开启手机 Wi-Fi 后再直连", "Turn on Wi-Fi first for Direct mode")
             toast(this, lastDirectError!!, long = true)
             return null
         }
@@ -784,11 +818,8 @@ class CastService : Service() {
         return other
     }
 
-    private fun p2pErrorText(reason: Int): String = when (reason) {
-        WifiP2pManager.BUSY -> "系统无线直连繁忙"
-        WifiP2pManager.P2P_UNSUPPORTED -> "当前设备不支持无线直连"
-        else -> "无线直连扫描失败，请确认 Wi-Fi 与定位服务已开启"
-    }
+    private fun p2pErrorText(reason: Int): String =
+        L10n.p2pError(en(), reason, WifiP2pManager.BUSY, WifiP2pManager.P2P_UNSUPPORTED)
 
     private fun connectDirect(): Array<String>? {
         val w = wifi ?: return null
@@ -821,7 +852,7 @@ class CastService : Service() {
         val w = wifi ?: return null
         val c = ch ?: return null
         val pcName = target.deviceName.ifBlank { target.deviceAddress }
-        set(LINKING, "正在连接 $pcName")
+        set(LINKING, L10n.pick(en(), "正在连接 $pcName", "Connecting to $pcName"))
         val cfg = WifiP2pConfig().apply {
             deviceAddress = target.deviceAddress
             groupOwnerIntent = if (attempt < 2) 0 else WifiP2pConfig.GROUP_OWNER_INTENT_AUTO
@@ -834,11 +865,7 @@ class CastService : Service() {
             r = act { w.connect(c, cfg, it) }
         }
         if (r != -1) {
-            lastDirectError = when (r) {
-                WifiP2pManager.BUSY -> "系统无线直连繁忙"
-                WifiP2pManager.P2P_UNSUPPORTED -> "当前设备不支持无线直连"
-                else -> "发起直连配对失败（错误码 $r）"
-            }
+            lastDirectError = L10n.connectFail(en(), r, WifiP2pManager.BUSY, WifiP2pManager.P2P_UNSUPPORTED)
             Log.w("mcast", "connect failed attempt=$attempt reason=$r target=$pcName")
             Thread.sleep(1000)
             return null
@@ -876,14 +903,14 @@ class CastService : Service() {
                     }
                 }
                 if (g == null && seenInvited && d.status == WifiP2pDevice.FAILED) {
-                    lastDirectError = "系统协商或配对失败"
+                    lastDirectError = L10n.pick(en(), "系统协商或配对失败", "System negotiation or pairing failed")
                     Log.w("mcast", "p2p peer status FAILED target=$pcName")
                     try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
                     Thread.sleep(600)
                     return null
                 }
                 if (g == null && seenInvited && d.status == WifiP2pDevice.AVAILABLE && System.currentTimeMillis() - invitedAt > 8000) {
-                    lastDirectError = "配对邀请超时或被拒绝"
+                    lastDirectError = L10n.pick(en(), "配对邀请超时或被拒绝", "Pairing invite timed out or rejected")
                     Log.w("mcast", "p2p invite reverted to AVAILABLE target=$pcName")
                     try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
                     Thread.sleep(600)
@@ -893,7 +920,11 @@ class CastService : Service() {
             Thread.sleep(200)
         }
         if (!stopping) {
-            lastDirectError = if (groupFormedAt != 0L) "已建组但未获取到直连 IP" else "直连配对超时"
+            lastDirectError = if (groupFormedAt != 0L) {
+                L10n.pick(en(), "已建组但未获取到直连 IP", "Group formed but no Direct IP obtained")
+            } else {
+                L10n.pick(en(), "直连配对超时", "Direct pairing timed out")
+            }
         }
         try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
         if (group() != null) act { w.removeGroup(c, it) }
@@ -921,7 +952,7 @@ class CastService : Service() {
         if (mode == 1 || mode == 3) {
             host(mode == 3)?.let { return it }
             leaveGroup()
-            set(state, "未能切换，正在恢复默认信道")
+            set(state, L10n.pick(en(), "未能切换，正在恢复默认信道", "Switch failed, restoring default band"))
             currentPairId?.let { ble = Ble.startAbort(this, it) }
         }
         val w = wifi ?: return null
@@ -981,7 +1012,7 @@ class CastService : Service() {
             if (g != null && addr(g.`interface`) != null) break
         }
         if (g == null || addr(g.`interface`) == null) return null
-        set(state, "请在弹出的连接邀请中点“接受”")
+        set(state, L10n.pick(en(), "请在弹出的连接邀请中点“接受”", "Tap Accept on the system connection prompt"))
         val end = System.currentTimeMillis() + 15000
         while (!stopping && System.currentTimeMillis() < end) {
             act { w.discoverPeers(c, it) }
