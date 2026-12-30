@@ -4,6 +4,17 @@
 
 All notable changes to MCAST are documented in this file, loosely following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.4] - 2026-12-30
+
+### Added
+
+- **Bidirectional Cast / File Transfer Only Mode**: Added a single-row `[Cast | File Only]` switcher alongside the transport mode bar on PC (persisted via `file_only`) plus a **File only (no capture)** toggle inside the idle File Transfer panel. Extended `ctl::GO` with a backward-compatible file-only flag so when **either** side selects File Transfer Only, the phone skips the screen-capture prompt (and auto-DBS channel switching). Either side can upgrade to casting at any time via `ctl::START_CAST` (**Start Casting**).
+
+### Improved & Fixed
+
+- Renamed the Android primary button from **Connect PC** to **Connect & Cast** and increased the **File Transfer Only** button height to prevent accidental casting prompts; added `File Only Mode` to the PC diagnostic summary.
+- Preserved file-only state until `MediaProjection` is actually granted, reported capture cancellation back to PC, and added a **Disconnect** button on Android when capture is canceled in Cast mode.
+
 ## [0.3.3] - 2026-12-30
 
 ### Changed
