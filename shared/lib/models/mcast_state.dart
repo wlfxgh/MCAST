@@ -187,6 +187,14 @@ class McastCtl {
   }
 }
 
+class McastNoticeAction {
+  McastNoticeAction._();
+
+  static const int openFirewall = 101;
+  static const int openWifi = 102;
+  static const int openBluetooth = 103;
+}
+
 class McastNotice {
   const McastNotice({required this.text, required this.target});
 
@@ -295,6 +303,9 @@ class McastSnapshot {
     this.linkOwner = '',
     this.channelTarget = 0,
     this.notice,
+    this.toastSeq = 0,
+    this.toastText = '',
+    this.toastKind = 'info',
     this.fps = 0,
     this.frameP95Ms = 0,
     this.decodeMs = 0,
@@ -341,6 +352,9 @@ class McastSnapshot {
   final String linkOwner;
   final int channelTarget;
   final McastNotice? notice;
+  final int toastSeq;
+  final String toastText;
+  final String toastKind;
   final double fps;
   final double frameP95Ms;
   final double decodeMs;
@@ -483,6 +497,9 @@ class McastSnapshot {
       linkOwner: (json['linkOwner'] as String?) ?? '',
       channelTarget: (json['channelTarget'] as num?)?.toInt() ?? 0,
       notice: noticeRaw is Map<String, dynamic> ? McastNotice.fromJson(noticeRaw) : null,
+      toastSeq: (json['toastSeq'] as num?)?.toInt() ?? 0,
+      toastText: (json['toastText'] as String?) ?? '',
+      toastKind: (json['toastKind'] as String?) ?? 'info',
       fps: (json['fps'] as num?)?.toDouble() ?? 0,
       frameP95Ms: (json['frameP95Ms'] as num?)?.toDouble() ?? 0,
       decodeMs: (json['decodeMs'] as num?)?.toDouble() ?? 0,

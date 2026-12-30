@@ -550,6 +550,27 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
           return;
         }
 
+        if (method == "openSystemSettings" && args) {
+          auto it = args->find(flutter::EncodableValue("page"));
+          if (it != args->end()) {
+            if (auto* s = std::get_if<std::string>(&it->second)) {
+              if (*s == "firewall") {
+                ShellExecuteW(raw->hwnd, L"open", L"control.exe",
+                              L"/name Microsoft.WindowsFirewall /page pageAllowApps",
+                              nullptr, SW_SHOWNORMAL);
+              } else if (*s == "wifi") {
+                ShellExecuteW(raw->hwnd, L"open", L"ms-settings:network-wifi",
+                              nullptr, nullptr, SW_SHOWNORMAL);
+              } else if (*s == "bluetooth") {
+                ShellExecuteW(raw->hwnd, L"open", L"ms-settings:bluetooth",
+                              nullptr, nullptr, SW_SHOWNORMAL);
+              }
+            }
+          }
+          result->Success();
+          return;
+        }
+
         if (method == "openUrl" && args) {
           auto it = args->find(flutter::EncodableValue("url"));
           if (it != args->end()) {

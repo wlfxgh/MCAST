@@ -77,6 +77,41 @@ class _PcShellPageState extends State<PcShellPage> {
   int _lastVideoH = 0;
   bool _wasStreaming = false;
   bool _hiddenInTray = false;
+  ({int id, String text, String kind})? _toast;
+  Timer? _toastTimer;
+  int _toastId = 0;
+  int _lastNativeToastSeq = 0;
+
+  void _showToast(String text, {String kind = 'info'}) {
+    if (!mounted || text.isEmpty) return;
+    _toastTimer?.cancel();
+    final id = ++_toastId;
+    setState(() => _toast = (id: id, text: text, kind: kind));
+    final dur = (kind == 'warn' || kind == 'error')
+        ? const Duration(milliseconds: 4500)
+        : const Duration(milliseconds: 3000);
+    _toastTimer = Timer(dur, () {
+      if (mounted && _toast?.id == id) {
+        setState(() => _toast = null);
+      }
+    });
+  }
+
+  Future<void> _openSystemSettings(String page) async {
+    try {
+      await _winChannel.invokeMethod('openSystemSettings', {'page': page});
+      _showToast('正在打开 Windows 系统设置');
+    } catch (_) {}
+  }
+
+  void _pullClipboardWithToast() {
+    if (_snap.isConnected || _snap.streaming) {
+      _bridge?.pullClipboard();
+      _showToast('已请求同步手机剪贴板');
+    } else {
+      _showToast('请先连接手机后再同步剪贴板', kind: 'warn');
+    }
+  }
 
   @override
   void initState() {
@@ -105,7 +140,10 @@ class _PcShellPageState extends State<PcShellPage> {
   }
 
   Future<void> _pickAndSendFiles() async {
-    if (!(_snap.isConnected || _snap.streaming)) return;
+    if (!(_snap.isConnected || _snap.streaming)) {
+      _showToast('请先连接手机后再发送文件', kind: 'warn');
+      return;
+    }
     try {
       final paths = await _winChannel.invokeListMethod<String>('pickFiles');
       if (paths == null || paths.isEmpty) return;
@@ -187,6 +225,12 @@ class _PcShellPageState extends State<PcShellPage> {
     }
     if (_hiddenInTray && (next.isPairing || next.streaming || next.phase == 'connected')) {
       _winChannel.invokeMethod('showFromTray');
+    }
+    if (next.toastSeq > _lastNativeToastSeq && next.toastText.isNotEmpty) {
+      _lastNativeToastSeq = next.toastSeq;
+      if (!_hiddenInTray) {
+        _showToast(next.toastText, kind: next.toastKind);
+      }
     }
     if (enteringLive) {
       _lastVideoW = next.videoW;
@@ -302,6 +346,7 @@ class _PcShellPageState extends State<PcShellPage> {
 
   @override
   void dispose() {
+    _toastTimer?.cancel();
     _winChannel.setMethodCallHandler(null);
     _sub?.cancel();
     _bridge?.dispose();
@@ -332,9 +377,12 @@ class _PcShellPageState extends State<PcShellPage> {
           onSetThemeMode: (m) => _bridge?.setThemeMode(m),
           onSetResolution: (r) => _bridge?.setResolution(r),
           onSetTransportMode: (m) => _bridge?.setTransportMode(m),
-          onPullClipboard: () => _bridge?.pullClipboard(),
+          onPullClipboard: _pullClipboardWithToast,
           onSwitchChannel: (m) => _bridge?.switchChannel(m),
-          onUnpairPeer: (pid) => _bridge?.unpairPeer(pid),
+          onUnpairPeer: (pid) {
+            _bridge?.unpairPeer(pid);
+            _showToast('已移除配对设备');
+          },
         );
       case _SidePanel.files:
         popoverChild = FilePopover(
@@ -378,8 +426,11 @@ class _PcShellPageState extends State<PcShellPage> {
               onSyncClipboardOut: () => _bridge?.syncClipboardOut(),
               onSwitchChannel: (m) => _bridge?.switchChannel(m),
               onDismissNotice: () => _bridge?.dismissNotice(),
+              onOpenSystemSettings: _openSystemSettings,
               onSetTransportMode: (m) => _bridge?.setTransportMode(m),
               onToggleHotspot: (on) => _bridge?.setHotspot(on),
+              toast: _toast,
+              onToast: _showToast,
             ),
           ),
           Positioned(
@@ -393,9 +444,13 @@ class _PcShellPageState extends State<PcShellPage> {
               filesOpen: _panel == _SidePanel.files,
               aboutOpen: _panel == _SidePanel.about,
               onToggleAudio: () => _bridge?.toggleOption(McastOpt.audio),
-              onPullClipboard: () => _bridge?.pullClipboard(),
+              onPullClipboard: _pullClipboardWithToast,
               onToggleFiles: () => _togglePanel(_SidePanel.files),
-              onTogglePin: () => _bridge?.setAlwaysOnTop(!_snap.alwaysOnTop),
+              onTogglePin: () {
+                final next = !_snap.alwaysOnTop;
+                _bridge?.setAlwaysOnTop(next);
+                _showToast(next ? '窗口已置顶' : '已取消窗口置顶');
+              },
               onToggleInfo: () => _togglePanel(_SidePanel.info),
               onToggleSettings: () => _togglePanel(_SidePanel.settings),
               onToggleAbout: () => _togglePanel(_SidePanel.about),

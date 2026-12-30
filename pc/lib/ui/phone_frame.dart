@@ -23,8 +23,11 @@ class PhoneFrame extends StatefulWidget {
     required this.onSyncClipboardOut,
     required this.onSwitchChannel,
     required this.onDismissNotice,
+    required this.onOpenSystemSettings,
     required this.onSetTransportMode,
     required this.onToggleHotspot,
+    this.toast,
+    this.onToast,
   });
 
   final McastSnapshot snapshot;
@@ -42,8 +45,11 @@ class PhoneFrame extends StatefulWidget {
   final VoidCallback onSyncClipboardOut;
   final ValueChanged<int> onSwitchChannel;
   final VoidCallback onDismissNotice;
+  final ValueChanged<String> onOpenSystemSettings;
   final ValueChanged<int> onSetTransportMode;
   final ValueChanged<bool> onToggleHotspot;
+  final ({int id, String text, String kind})? toast;
+  final void Function(String text, {String kind})? onToast;
 
   static const double headerHeight = 36.0;
   static const double navBarHeight = 42.0;
@@ -227,7 +233,16 @@ class _PhoneFrameState extends State<PhoneFrame> {
             ),
           ),
 
-          // Video canvas or animated cool-tech whitepaper idle cover (notice floats on top)
+          // Idle-mode notice sits in layout flow so it never covers the mode bar.
+          if (!s.streaming && s.notice != null)
+            _NoticeStrip(
+              notice: s.notice!,
+              onAccept: () => widget.onSwitchChannel(s.notice!.target),
+              onOpenSystemSettings: widget.onOpenSystemSettings,
+              onDismiss: widget.onDismissNotice,
+            ),
+
+          // Video canvas or animated cool-tech whitepaper idle cover (streaming notice floats on top)
           Expanded(
             child: Stack(
               fit: StackFit.expand,
@@ -295,11 +310,12 @@ class _PhoneFrameState extends State<PhoneFrame> {
                         snapshot: s,
                         onSetTransportMode: widget.onSetTransportMode,
                         onToggleHotspot: widget.onToggleHotspot,
+                        onCopied: (label) => widget.onToast?.call(label, kind: 'ok'),
                       );
                     },
                   ),
                 ),
-                if (s.notice != null)
+                if (s.streaming && s.notice != null)
                   Positioned(
                     left: 0,
                     right: 0,
@@ -307,9 +323,41 @@ class _PhoneFrameState extends State<PhoneFrame> {
                     child: _NoticeStrip(
                       notice: s.notice!,
                       onAccept: () => widget.onSwitchChannel(s.notice!.target),
+                      onOpenSystemSettings: widget.onOpenSystemSettings,
                       onDismiss: widget.onDismissNotice,
                     ),
                   ),
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  top: s.streaming ? null : 72,
+                  bottom: s.streaming ? 14 : null,
+                  child: IgnorePointer(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: Offset(0, s.streaming ? 0.25 : -0.25),
+                            end: Offset.zero,
+                          ).animate(anim),
+                          child: child,
+                        ),
+                      ),
+                      child: widget.toast != null
+                          ? _PcToastBanner(
+                              key: ValueKey('toast-${widget.toast!.id}'),
+                              text: widget.toast!.text,
+                              kind: widget.toast!.kind,
+                              alignTop: !s.streaming,
+                            )
+                          : const SizedBox.shrink(key: ValueKey('toast-empty')),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -610,15 +658,79 @@ class _CaptionButtonState extends State<_CaptionButton> {
   }
 }
 
+class _PcToastBanner extends StatelessWidget {
+  const _PcToastBanner({
+    super.key,
+    required this.text,
+    required this.kind,
+    this.alignTop = false,
+  });
+
+  final String text;
+  final String kind;
+  final bool alignTop;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = McastColors.of(context);
+    final stripe = switch (kind) {
+      'ok' => p.ok,
+      'warn' => p.warn,
+      'error' => p.danger,
+      _ => p.deepOcean,
+    };
+
+    return Align(
+      alignment: alignTop ? Alignment.topCenter : Alignment.bottomCenter,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 360),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(McastRadius.sm),
+          border: Border.all(color: p.borderStrong, width: 1.2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: IntrinsicHeight(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 3.5, color: stripe),
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  child: Text(
+                    text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: p.ink,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _NoticeStrip extends StatelessWidget {
   const _NoticeStrip({
     required this.notice,
     required this.onAccept,
+    required this.onOpenSystemSettings,
     required this.onDismiss,
   });
 
   final McastNotice notice;
   final VoidCallback onAccept;
+  final ValueChanged<String> onOpenSystemSettings;
   final VoidCallback onDismiss;
 
   @override
@@ -626,11 +738,18 @@ class _NoticeStrip extends StatelessWidget {
     final p = McastColors.of(context);
     final isPhoneTarget =
         notice.target == McastCtl.phoneOwner || notice.target == McastCtl.phoneOwner5g;
-    final acceptLabel = isPhoneTarget
-        ? '切换'
-        : notice.target == McastCtl.pcOwner
-            ? '切回'
-            : null;
+    final (String? settingsPage, String? settingsLabel) = switch (notice.target) {
+      McastNoticeAction.openFirewall => ('firewall', '防火墙设置'),
+      McastNoticeAction.openWifi => ('wifi', '网络设置'),
+      McastNoticeAction.openBluetooth => ('bluetooth', '蓝牙设置'),
+      _ => (null, null),
+    };
+    final acceptLabel = settingsLabel ??
+        (isPhoneTarget
+            ? '切换'
+            : notice.target == McastCtl.pcOwner
+                ? '切回'
+                : null);
     final dismissLabel = isPhoneTarget
         ? '忽略'
         : notice.target == McastCtl.pcOwner
@@ -656,7 +775,11 @@ class _NoticeStrip extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           if (acceptLabel != null) ...[
-            _MiniActionButton(label: acceptLabel, primary: true, onTap: onAccept),
+            _MiniActionButton(
+              label: acceptLabel,
+              primary: true,
+              onTap: settingsPage != null ? () => onOpenSystemSettings(settingsPage) : onAccept,
+            ),
             const SizedBox(width: 5),
           ],
           _MiniActionButton(label: dismissLabel, primary: false, onTap: onDismiss),
@@ -710,11 +833,13 @@ class _IdleOverlay extends StatelessWidget {
     required this.snapshot,
     required this.onSetTransportMode,
     required this.onToggleHotspot,
+    this.onCopied,
   });
 
   final McastSnapshot snapshot;
   final ValueChanged<int> onSetTransportMode;
   final ValueChanged<bool> onToggleHotspot;
+  final ValueChanged<String>? onCopied;
 
   Color _accentPigment(McastPalette p) {
     if (snapshot.isPairing || snapshot.phase == 'switching') return p.warn;
@@ -881,12 +1006,13 @@ class _IdleOverlay extends StatelessWidget {
                                 ],
                                 if (showLan) ...[
                                   const SizedBox(height: 10),
-                                  _LanAddressStrip(ips: snapshot.localIps),
+                                  _LanAddressStrip(ips: snapshot.localIps, onCopied: onCopied),
                                 ] else if (showHotspot) ...[
                                   const SizedBox(height: 10),
                                   _HotspotPanel(
                                     snapshot: snapshot,
                                     onToggle: onToggleHotspot,
+                                    onCopied: onCopied,
                                   ),
                                 ],
                               ],
@@ -1008,9 +1134,10 @@ class _ModeSegmentState extends State<_ModeSegment> {
 }
 
 class _LanAddressStrip extends StatelessWidget {
-  const _LanAddressStrip({required this.ips});
+  const _LanAddressStrip({required this.ips, this.onCopied});
 
   final List<String> ips;
+  final ValueChanged<String>? onCopied;
 
   @override
   Widget build(BuildContext context) {
@@ -1043,7 +1170,13 @@ class _LanAddressStrip extends StatelessWidget {
           Wrap(
             spacing: 6,
             runSpacing: 5,
-            children: ips.take(3).map((ip) => _CopyChip(text: ip)).toList(),
+            children: ips
+                .take(3)
+                .map((ip) => _CopyChip(
+                      text: ip,
+                      onCopied: () => onCopied?.call('已复制本机地址 $ip'),
+                    ))
+                .toList(),
           ),
         ],
       ),
@@ -1055,10 +1188,12 @@ class _HotspotPanel extends StatelessWidget {
   const _HotspotPanel({
     required this.snapshot,
     required this.onToggle,
+    this.onCopied,
   });
 
   final McastSnapshot snapshot;
   final ValueChanged<bool> onToggle;
+  final ValueChanged<String>? onCopied;
 
   @override
   Widget build(BuildContext context) {
@@ -1074,14 +1209,26 @@ class _HotspotPanel extends StatelessWidget {
         children: [
           if (active) ...[
             if (snapshot.hotspotSsid.isNotEmpty)
-              _CopyRow(label: '热点名称', value: snapshot.hotspotSsid),
+              _CopyRow(
+                label: '热点名称',
+                value: snapshot.hotspotSsid,
+                onCopied: () => onCopied?.call('已复制热点名称'),
+              ),
             if (snapshot.hotspotPass.isNotEmpty) ...[
               const SizedBox(height: 4),
-              _CopyRow(label: '热点密码', value: snapshot.hotspotPass),
+              _CopyRow(
+                label: '热点密码',
+                value: snapshot.hotspotPass,
+                onCopied: () => onCopied?.call('已复制热点密码'),
+              ),
             ],
             if (snapshot.hotspotIp.isNotEmpty) ...[
               const SizedBox(height: 4),
-              _CopyRow(label: '热点 IP', value: snapshot.hotspotIp),
+              _CopyRow(
+                label: '热点 IP',
+                value: snapshot.hotspotIp,
+                onCopied: () => onCopied?.call('已复制热点 IP'),
+              ),
             ],
             const SizedBox(height: 8),
             _HotspotActionButton(
@@ -1113,7 +1260,13 @@ class _HotspotPanel extends StatelessWidget {
               Wrap(
                 spacing: 6,
                 runSpacing: 4,
-                children: snapshot.localIps.take(2).map((ip) => _CopyChip(text: ip)).toList(),
+                children: snapshot.localIps
+                    .take(2)
+                    .map((ip) => _CopyChip(
+                          text: ip,
+                          onCopied: () => onCopied?.call('已复制本机地址 $ip'),
+                        ))
+                    .toList(),
               ),
             ],
             if (snapshot.hotspotError.isNotEmpty) ...[
@@ -1200,9 +1353,10 @@ class _HotspotActionButtonState extends State<_HotspotActionButton> {
 }
 
 class _CopyChip extends StatefulWidget {
-  const _CopyChip({required this.text});
+  const _CopyChip({required this.text, this.onCopied});
 
   final String text;
+  final VoidCallback? onCopied;
 
   @override
   State<_CopyChip> createState() => _CopyChipState();
@@ -1213,6 +1367,7 @@ class _CopyChipState extends State<_CopyChip> {
 
   void _copy() {
     Clipboard.setData(ClipboardData(text: widget.text));
+    widget.onCopied?.call();
     setState(() => _copied = true);
     Future.delayed(const Duration(milliseconds: 1200), () {
       if (mounted) setState(() => _copied = false);
@@ -1264,10 +1419,11 @@ class _CopyChipState extends State<_CopyChip> {
 }
 
 class _CopyRow extends StatefulWidget {
-  const _CopyRow({required this.label, required this.value});
+  const _CopyRow({required this.label, required this.value, this.onCopied});
 
   final String label;
   final String value;
+  final VoidCallback? onCopied;
 
   @override
   State<_CopyRow> createState() => _CopyRowState();
@@ -1278,6 +1434,7 @@ class _CopyRowState extends State<_CopyRow> {
 
   void _copy() {
     Clipboard.setData(ClipboardData(text: widget.value));
+    widget.onCopied?.call();
     setState(() => _copied = true);
     Future.delayed(const Duration(milliseconds: 1200), () {
       if (mounted) setState(() => _copied = false);
