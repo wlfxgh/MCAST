@@ -12,6 +12,29 @@ class McastMeta {
   static const String releasesUrl = 'https://github.com/wlfxgh/MCAST/releases';
 }
 
+/// UI language preference shared across PC and Android clients.
+class McastLanguage {
+  McastLanguage._();
+
+  static const int system = 0;
+  static const int zh = 1;
+  static const int en = 2;
+
+  static const List<({int value, String label})> items = [
+    (value: zh, label: '中文'),
+    (value: en, label: 'English'),
+    (value: system, label: '跟随系统'),
+  ];
+
+  static int normalize(int v) => (v == zh || v == en) ? v : system;
+
+  static bool resolveIsEnglish(int setting, Locale systemLocale) {
+    if (setting == en) return true;
+    if (setting == zh) return false;
+    return !systemLocale.languageCode.toLowerCase().startsWith('zh');
+  }
+}
+
 /// Appearance theme mode shared across PC and Android clients.
 class McastThemeMode {
   McastThemeMode._();
@@ -288,6 +311,7 @@ class McastSnapshot {
     this.swapNavKeys = false,
     this.closeToTray = false,
     this.themeMode = McastThemeMode.system,
+    this.language = McastLanguage.system,
     this.resolution = 0,
     this.transportMode = McastTransportMode.direct,
     this.localIps = const [],
@@ -337,6 +361,7 @@ class McastSnapshot {
   final bool swapNavKeys;
   final bool closeToTray;
   final int themeMode;
+  final int language;
   final int resolution;
   final int transportMode;
   final List<String> localIps;
@@ -480,6 +505,7 @@ class McastSnapshot {
       swapNavKeys: (json['swapNavKeys'] as bool?) ?? false,
       closeToTray: (json['closeToTray'] as bool?) ?? false,
       themeMode: (json['themeMode'] as num?)?.toInt() ?? McastThemeMode.system,
+      language: McastLanguage.normalize((json['language'] as num?)?.toInt() ?? McastLanguage.system),
       resolution: (json['resolution'] as num?)?.toInt() ?? 0,
       transportMode: (json['transportMode'] as num?)?.toInt() ?? McastTransportMode.direct,
       localIps: localIpsRaw is List
