@@ -74,6 +74,8 @@ class McastStrings {
   String get tbAudio => en ? 'Audio' : '声音';
   String get tbClip => en ? 'Clip' : '剪贴板';
   String get tbFiles => en ? 'Files' : '传文件';
+  String get tbRotateLeft => en ? 'Left' : '左转';
+  String get tbRotateRight => en ? 'Right' : '右转';
   String get tbUnpin => en ? 'Unpin' : '解顶';
   String get tbPin => en ? 'Pin' : '置顶';
   String get tbInfo => en ? 'Info' : '信息';
@@ -163,6 +165,12 @@ class McastStrings {
   String get toastPinned => en ? 'Window pinned on top' : '窗口已置顶';
   String get toastUnpinned => en ? 'Window unpinned' : '已取消窗口置顶';
   String get toastPeerRemoved => en ? 'Removed paired device' : '已移除配对设备';
+  String rotatedToast(int degrees) => degrees == 0
+      ? (en ? 'Restored upright (0°)' : '已恢复正常方向 (0°)')
+      : (en ? 'Rotated display to $degrees°' : '画面已旋转至 $degrees°');
+  String get toastRotateNeedCast =>
+      en ? 'Rotation is available while casting' : '开始投屏后可旋转画面';
+  String get openFilesBtn => en ? 'File Transfer' : '文件传输';
 
   // ---- PC Settings Popover ----
   String get settingsTitle => en ? 'Settings' : '设置';
@@ -300,9 +308,12 @@ class McastStrings {
 
   // ---- Mobile Strings ----
   String get mobileConnect => en ? 'Connect PC' : '连接电脑';
+  String get mobileFileOnlyConnect => en ? 'File Transfer Only' : '仅传文件（不投屏）';
+  String get mobileUpgradeCast => en ? 'Start Casting' : '开启投屏';
   String get mobileVerifyPair => en ? 'Verify Code' : '验证配对';
   String get mobileStartCast => en ? 'Start Casting' : '开始投屏';
   String get mobileDisconnect => en ? 'Disconnect' : '断开连接';
+  String get mobileBadgeFiles => en ? 'Files' : '文件传输';
   String mobileStatusBadge(int state) => switch (state) {
         4 => en ? 'Casting' : '投屏中',
         3 => en ? 'Ready' : '待录屏',
@@ -376,6 +387,8 @@ class McastStrings {
       '正在验证配对码': 'Verifying pairing code',
       '请输入电脑上显示的配对码': 'Enter the code shown on PC',
       '已连接，请允许录屏': 'Connected — allow screen capture',
+      '已连接，可互传文件': 'Connected — ready for file transfer',
+      '已连接（文件传输模式）': 'Connected (File Transfer)',
       '已连接\n手机尚未开启操控权限': 'Connected\nAccessibility control not enabled',
       '已连接\n请在手机上允许录屏': 'Connected\nAllow screen capture on phone',
       '正在投屏': 'Casting',
