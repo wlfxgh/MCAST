@@ -8,7 +8,6 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.projection.MediaProjection
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -18,6 +17,7 @@ import android.util.Log
 import android.util.Range
 import android.view.Display
 import android.view.Surface
+import android.view.WindowManager
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Screen capture feeding a hardware H.264 encoder directly through its input Surface. */
@@ -32,6 +32,7 @@ internal class Capture(
         private const val FPS = 60
     }
 
+    private val appCtx = context.applicationContext
     private val displays = context.getSystemService(DisplayManager::class.java)
     private val thread = HandlerThread("mcast-capture").apply { start() }
     private val h = Handler(thread.looper)
@@ -42,6 +43,7 @@ internal class Capture(
     private var srcW = 0
     private var srcH = 0
     private var dpi = 0
+    private var lastRotation = -1
     private var maxShort = initialMaxShort
     private var fps = FPS
     private var over = 0
@@ -54,6 +56,10 @@ internal class Capture(
         override fun run() {
             if (closed) return
             h.postDelayed(this, 1000)
+            val rot = try { displays.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: lastRotation } catch (_: Throwable) { lastRotation }
+            if (rot != lastRotation) {
+                readSize()
+            }
             val e = enc ?: return
             if (!streaming.get()) {
                 e.takeBits()
@@ -87,7 +93,7 @@ internal class Capture(
         h.post {
             try {
                 projection.registerCallback(this, h)
-                if (Build.VERSION.SDK_INT < 34) displays.registerDisplayListener(this, h)
+                displays.registerDisplayListener(this, h)
                 readSize()
                 h.postDelayed(adapt, 1000)
             } catch (t: Throwable) {
@@ -136,10 +142,21 @@ internal class Capture(
 
     @Suppress("DEPRECATION")
     private fun readSize() {
-        val d = displays.getDisplay(Display.DEFAULT_DISPLAY)
+        val d = displays.getDisplay(Display.DEFAULT_DISPLAY) ?: return
+        lastRotation = d.rotation
         val m = DisplayMetrics()
         d.getRealMetrics(m)
-        resize(m.widthPixels, m.heightPixels, m.densityDpi)
+        var w = m.widthPixels
+        var hh = m.heightPixels
+        try {
+            val wm = appCtx.createDisplayContext(d).getSystemService(WindowManager::class.java)
+            val bounds = wm?.maximumWindowMetrics?.bounds
+            if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                w = bounds.width()
+                hh = bounds.height()
+            }
+        } catch (_: Throwable) {}
+        resize(w, hh, m.densityDpi)
     }
 
     @Suppress("DEPRECATION")

@@ -60,6 +60,7 @@ class CastService : Service() {
         @Volatile var fileStatus = ""
         @Volatile var transportMode = 0
         @Volatile var language = 0
+        @Volatile var fileOnly = false
         @Volatile var hotspotActive = false
         @Volatile var hotspotSsid = ""
         @Volatile var hotspotPass = ""
@@ -95,12 +96,13 @@ class CastService : Service() {
             main.post { listener?.invoke() }
         }
 
-        fun start(c: Context, mode: Int = 0, manualIp: String = "") {
+        fun start(c: Context, mode: Int = 0, manualIp: String = "", fileOnly: Boolean = false) {
             c.startForegroundService(
                 Intent(c, CastService::class.java)
                     .setAction("start")
                     .putExtra("mode", mode)
                     .putExtra("manualIp", manualIp)
+                    .putExtra("fileOnly", fileOnly)
             )
         }
 
@@ -121,6 +123,7 @@ class CastService : Service() {
     private var pendingRestart = false
     private var activeMode = 0
     private var activeManualIp = ""
+    private var activeFileOnly = false
     private var hotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
     private var worker: Thread? = null
     private var wifi: WifiP2pManager? = null
@@ -179,6 +182,8 @@ class CastService : Service() {
                         .getMediaProjection(intent.getIntExtra("code", 0), it)
                 }
                 if (mp != null && state == READY) {
+                    activeFileOnly = false
+                    fileOnly = false
                     val cap = Capture(this, mp, maxShortSide) { main.post { shutdown(L10n.pick(en(), "投屏已结束", "Casting ended")) } }
                     capture = cap
                     cap.start()
@@ -208,8 +213,11 @@ class CastService : Service() {
         }
         val reqMode = intent.getIntExtra("mode", 0).coerceIn(0, 2)
         val reqIp = (intent.getStringExtra("manualIp") ?: "").trim()
+        val reqFileOnly = intent.getBooleanExtra("fileOnly", false)
         activeMode = reqMode
         activeManualIp = reqIp
+        activeFileOnly = reqFileOnly
+        fileOnly = reqFileOnly
         transportMode = reqMode
         startForeground(1, note(L10n.pick(en(), "正在连接电脑", "Connecting to PC")), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         if (worker != null) {
@@ -390,11 +398,21 @@ class CastService : Service() {
                         10 -> {
                             val cap = capture
                             if (cap == null) {
-                                set(READY, L10n.pick(en(), "已连接，请允许录屏", "Connected — allow screen capture"))
-                                Core.status(
-                                    if (ControlService.instance == null) "已连接\n手机尚未开启操控权限"
-                                    else "已连接\n请在手机上允许录屏"
-                                )
+                                if (activeFileOnly) {
+                                    set(READY, L10n.pick(en(), "已连接，可互传文件", "Connected — ready for file transfer"))
+                                    Core.status("已连接（文件传输模式）")
+                                    startForeground(
+                                        1,
+                                        note(L10n.pick(en(), "文件传输已连接", "Connected for file transfer")),
+                                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+                                    )
+                                } else {
+                                    set(READY, L10n.pick(en(), "已连接，请允许录屏", "Connected — allow screen capture"))
+                                    Core.status(
+                                        if (ControlService.instance == null) "已连接\n手机尚未开启操控权限"
+                                        else "已连接\n请在手机上允许录屏"
+                                    )
+                                }
                             } else {
                                 set(CASTING, L10n.pick(en(), "正在投屏", "Casting"))
                                 cap.setStreaming(true)
@@ -569,6 +587,8 @@ class CastService : Service() {
             return
         }
         stopping = false
+        activeFileOnly = false
+        fileOnly = false
         set(IDLE, why)
         val idleNormal = why == "已断开" || why == "未连接" || why == "投屏已结束" ||
             why == "Disconnected" || why == "Not connected" || why == "Casting ended"

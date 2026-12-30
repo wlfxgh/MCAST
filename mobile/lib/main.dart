@@ -82,6 +82,7 @@ class _MobileState {
     this.audioGranted = false,
     this.pairIdShort = '',
     this.fileStatus = '',
+    this.fileOnly = false,
     this.transportMode = McastTransportMode.direct,
     this.manualIp = '',
     this.themeMode = McastThemeMode.system,
@@ -99,6 +100,7 @@ class _MobileState {
   final bool audioGranted;
   final String pairIdShort;
   final String fileStatus;
+  final bool fileOnly;
   final int transportMode;
   final String manualIp;
   final int themeMode;
@@ -123,6 +125,7 @@ class _MobileState {
       audioGranted: (map['audioGranted'] as bool?) ?? false,
       pairIdShort: (map['pairIdShort'] as String?) ?? '',
       fileStatus: (map['fileStatus'] as String?) ?? '',
+      fileOnly: (map['fileOnly'] as bool?) ?? false,
       transportMode: (map['transportMode'] as int?) ?? McastTransportMode.direct,
       manualIp: (map['manualIp'] as String?) ?? '',
       themeMode: (map['themeMode'] as int?) ?? McastThemeMode.system,
@@ -233,9 +236,11 @@ class _MobileHomePageState extends State<MobileHomePage> {
 
   Future<void> _primaryAction() async {
     if (_state.isIdle) {
-      await _method.invokeMethod('connect');
+      await _method.invokeMethod('connect', {'fileOnly': false});
     } else if (_state.needsCode) {
       await _submitPairCode();
+    } else if (_state.isReady && _state.fileOnly) {
+      await _method.invokeMethod('pickAndSendFile');
     } else if (_state.isReady) {
       await _method.invokeMethod('startCapture');
     } else {
@@ -265,6 +270,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
         audioGranted: _state.audioGranted,
         pairIdShort: _state.pairIdShort,
         fileStatus: _state.fileStatus,
+        fileOnly: _state.fileOnly,
         transportMode: _state.transportMode,
         manualIp: _state.manualIp,
         themeMode: mode,
@@ -291,6 +297,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
         audioGranted: _state.audioGranted,
         pairIdShort: _state.pairIdShort,
         fileStatus: _state.fileStatus,
+        fileOnly: _state.fileOnly,
         transportMode: _state.transportMode,
         manualIp: _state.manualIp,
         themeMode: _state.themeMode,
@@ -716,18 +723,19 @@ class _MobileHomePageState extends State<MobileHomePage> {
   String _primaryLabel(McastStrings t) {
     if (_state.isIdle) return t.mobileConnect;
     if (_state.needsCode) return t.mobileVerifyPair;
+    if (_state.isReady && _state.fileOnly) return t.mobileSendFile;
     if (_state.isReady) return t.mobileStartCast;
     return t.mobileDisconnect;
   }
 
   Color _accentPigment(McastPalette p) {
-    if (_state.isCasting) return p.ok;
+    if (_state.isCasting || (_state.isReady && _state.fileOnly)) return p.ok;
     if (_state.needsCode) return p.warn;
     return p.deepOcean;
   }
 
   Color _stripeColor(McastPalette p) {
-    if (_state.isCasting) return p.ok;
+    if (_state.isCasting || (_state.isReady && _state.fileOnly)) return p.ok;
     if (_state.needsCode) return p.warn;
     if (_state.isReady || _state.isLinking) return p.deepOcean;
     return p.steelMid;
@@ -736,6 +744,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
   ({Color fill, Color splice, String icon}) _actionStyle(McastPalette p) {
     if (_state.isIdle) {
       return (fill: p.actionFill, splice: p.signalBlue, icon: 'cast-link');
+    }
+    if (_state.isReady && _state.fileOnly) {
+      return (fill: p.deepOcean, splice: p.signalBlue, icon: 'file-transfer');
     }
     if (_state.isReady || _state.needsCode) {
       return (
@@ -748,7 +759,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
   }
 
   Widget _buildUpperStage(McastPalette p, McastStrings t, EdgeInsets pad, Color pigment, Color stripe) {
-    final badge = t.mobileStatusBadge(_state.state);
+    final badge = (_state.isReady && _state.fileOnly)
+        ? t.mobileBadgeFiles
+        : t.mobileStatusBadge(_state.state);
     final hasIdleMessage = _state.isIdle && !t.isIdlePlaceholder(_state.status);
     return Stack(
       fit: StackFit.expand,
@@ -987,6 +1000,107 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         ),
                       ),
                     ),
+                    if (_state.isIdle) ...[
+                      const SizedBox(height: 10),
+                      TactilePress(
+                        scale: 0.97,
+                        onTap: () => _method.invokeMethod('connect', {'fileOnly': true}),
+                        child: Container(
+                          key: const ValueKey('mobile-file-only-btn'),
+                          height: 44,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: p.bg,
+                            borderRadius: BorderRadius.circular(McastRadius.sm),
+                            border: Border.all(color: p.borderStrong, width: 1.1),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              IconParkIcon('file-transfer', size: 17, color: p.ink),
+                              const SizedBox(width: 8),
+                              Text(
+                                t.mobileFileOnlyConnect,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ] else if (_state.isReady && _state.fileOnly) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TactilePress(
+                              scale: 0.97,
+                              onTap: () => _method.invokeMethod('startCapture'),
+                              child: Container(
+                                key: const ValueKey('mobile-upgrade-cast-btn'),
+                                height: 44,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: p.bg,
+                                  borderRadius: BorderRadius.circular(McastRadius.sm),
+                                  border: Border.all(color: p.borderStrong, width: 1.1),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    IconParkIcon('phone', size: 16, color: p.ink),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      t.mobileUpgradeCast,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TactilePress(
+                              scale: 0.97,
+                              onTap: () => _method.invokeMethod('disconnect'),
+                              child: Container(
+                                key: const ValueKey('mobile-file-disconnect-btn'),
+                                height: 44,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: p.danger,
+                                  borderRadius: BorderRadius.circular(McastRadius.sm),
+                                  border: Border.all(color: p.danger, width: 1.1),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const IconParkIcon('power', size: 16, color: Colors.white),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      t.mobileDisconnect,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1297,7 +1411,37 @@ class _MobileHomePageState extends State<MobileHomePage> {
                       ),
                       const SizedBox(height: 10),
                     ],
-                    if (_state.isReady || _state.isCasting) ...[
+                    if (_state.isReady && _state.fileOnly) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: p.surface,
+                          borderRadius: BorderRadius.circular(McastRadius.sm),
+                          border: Border.all(color: p.borderStrong, width: 1),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(width: 4, height: 18, color: p.ok),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                _state.fileStatus.isNotEmpty
+                                    ? t.localizeNativeText(_state.fileStatus)
+                                    : t.mobileRecvHint,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: p.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ] else if (_state.isReady || _state.isCasting) ...[
                       TactilePress(
                         scale: 0.97,
                         onTap: () => _method.invokeMethod('pickAndSendFile'),

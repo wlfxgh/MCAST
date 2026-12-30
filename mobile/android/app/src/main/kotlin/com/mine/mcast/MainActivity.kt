@@ -37,6 +37,7 @@ class MainActivity : FlutterActivity() {
     private var askedCapture = false
     private var askedOptional = false
     private var pendingAction: String? = null
+    private var pendingFileOnly = false
 
     private fun prefs() = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
     private fun savedMode(): Int = prefs().getInt(KEY_MODE, 0).coerceIn(0, 2)
@@ -87,7 +88,7 @@ class MainActivity : FlutterActivity() {
 
     private fun permLabel(perm: String): String = L10n.permLabel(isEn(), perm)
 
-    private fun missingOptionalSummary(mode: Int): List<String> {
+    private fun missingOptionalSummary(mode: Int, fileOnly: Boolean): List<String> {
         val en = isEn()
         val missing = mutableListOf<String>()
         if (mode == 0) {
@@ -98,11 +99,13 @@ class MainActivity : FlutterActivity() {
                 missing.add(L10n.pick(en, "未开启系统定位（部分机型直连需要）", "Location is off (needed on some devices)"))
             }
         }
-        if (ControlService.instance == null) {
-            missing.add(L10n.pick(en, "未开启无障碍操控", "Accessibility control off"))
-        }
-        if (!hasPerm(Manifest.permission.RECORD_AUDIO)) {
-            missing.add(L10n.pick(en, "未授予系统声音权限", "Audio permission not granted"))
+        if (!fileOnly) {
+            if (ControlService.instance == null) {
+                missing.add(L10n.pick(en, "未开启无障碍操控", "Accessibility control off"))
+            }
+            if (!hasPerm(Manifest.permission.RECORD_AUDIO)) {
+                missing.add(L10n.pick(en, "未授予系统声音权限", "Audio permission not granted"))
+            }
         }
         return missing
     }
@@ -127,7 +130,8 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "getState" -> result.success(buildStateMap())
                 "connect" -> {
-                    startConnectFlow()
+                    val fileOnly = call.argument<Boolean>("fileOnly") ?: false
+                    startConnectFlow(fileOnly)
                     result.success(null)
                 }
                 "disconnect" -> {
@@ -264,6 +268,7 @@ class MainActivity : FlutterActivity() {
             "audioGranted" to (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED),
             "pairIdShort" to pidHex,
             "fileStatus" to CastService.fileStatus,
+            "fileOnly" to CastService.fileOnly,
             "transportMode" to savedMode(),
             "manualIp" to savedManualIp(),
             "themeMode" to savedThemeMode(),
@@ -277,7 +282,7 @@ class MainActivity : FlutterActivity() {
 
     private fun emitState() {
         val s = CastService.state
-        if (s == CastService.READY && !askedCapture) askCapture()
+        if (s == CastService.READY && !CastService.fileOnly && !askedCapture) askCapture()
         if (s == CastService.IDLE) askedCapture = false
         eventSink?.success(buildStateMap())
     }
@@ -307,7 +312,7 @@ class MainActivity : FlutterActivity() {
         CastService.startHotspot(this)
     }
 
-    private fun startConnectFlow() {
+    private fun startConnectFlow(fileOnly: Boolean = false) {
         val en = isEn()
         CastService.language = savedLanguage()
         val mode = savedMode()
@@ -328,29 +333,31 @@ class MainActivity : FlutterActivity() {
             if (!wifiOk) toRequest.add(Manifest.permission.NEARBY_WIFI_DEVICES)
             if (!wifiOk || !askedOptional) {
                 if (!btOk) toRequest.add(Manifest.permission.BLUETOOTH_ADVERTISE)
-                if (!micOk) toRequest.add(Manifest.permission.RECORD_AUDIO)
+                if (!fileOnly && !micOk) toRequest.add(Manifest.permission.RECORD_AUDIO)
                 if (!notifOk) toRequest.add(Manifest.permission.POST_NOTIFICATIONS)
             }
         } else if (!askedOptional) {
-            if (!hasPerm(Manifest.permission.RECORD_AUDIO)) toRequest.add(Manifest.permission.RECORD_AUDIO)
+            if (!fileOnly && !hasPerm(Manifest.permission.RECORD_AUDIO)) toRequest.add(Manifest.permission.RECORD_AUDIO)
             if (!hasPerm(Manifest.permission.POST_NOTIFICATIONS)) toRequest.add(Manifest.permission.POST_NOTIFICATIONS)
         }
         if (toRequest.isNotEmpty()) {
             askedOptional = true
             pendingAction = "connect"
+            pendingFileOnly = fileOnly
             markAsked(toRequest)
             val labels = toRequest.joinToString(L10n.pick(en, "、", ", ")) { permLabel(it) }
             showToast(L10n.pick(en, "请授予${labels}权限以正常使用投屏", "Grant $labels for full casting features"), long = true)
             requestPermissions(toRequest.toTypedArray(), REQ_PERMISSIONS)
             return
         }
-        val missing = missingOptionalSummary(mode)
+        val missing = missingOptionalSummary(mode, fileOnly)
         if (missing.isNotEmpty()) {
             showToast(missing.joinToString(L10n.pick(en, "、", ", ")), long = true)
         }
         pendingAction = null
+        pendingFileOnly = false
         askedCapture = false
-        CastService.start(this, mode, savedManualIp())
+        CastService.start(this, mode, savedManualIp(), fileOnly)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -392,7 +399,9 @@ class MainActivity : FlutterActivity() {
                     showToast(L10n.pick(en, "未授予${denied.joinToString("、")}权限，部分功能将受限", "Denied ${denied.joinToString(", ")}; some features limited"), long = true)
                 }
                 askedCapture = false
-                CastService.start(this, mode, savedManualIp())
+                val fOnly = pendingFileOnly
+                pendingFileOnly = false
+                CastService.start(this, mode, savedManualIp(), fOnly)
             }
         }
     }
