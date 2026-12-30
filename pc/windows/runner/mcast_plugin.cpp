@@ -543,6 +543,22 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
           return;
         }
 
+        if (method == "revealFile" && args) {
+          auto it = args->find(flutter::EncodableValue("path"));
+          if (it != args->end()) {
+            if (auto* s = std::get_if<std::string>(&it->second)) {
+              std::wstring wpath = Utf8ToWide(*s);
+              if (!wpath.empty()) {
+                std::wstring params = L"/select,\"" + wpath + L"\"";
+                ShellExecuteW(raw->hwnd, L"open", L"explorer.exe",
+                              params.c_str(), nullptr, SW_SHOWNORMAL);
+              }
+            }
+          }
+          result->Success();
+          return;
+        }
+
         if (method == "openFolder" && args) {
           auto it = args->find(flutter::EncodableValue("path"));
           if (it != args->end()) {

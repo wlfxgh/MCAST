@@ -43,7 +43,7 @@ use crate::audio::{self, AudioMsg};
 use crate::clip::{self, ClipMonitor};
 use crate::render::{self, FrameCallback};
 use crate::settings::{self, Settings};
-use crate::{ble, env_check, hotspot, identity, lan, link};
+use crate::{applog, ble, env_check, hotspot, identity, lan, link};
 
 /// Notice target action codes (`>= 100` open Windows system settings).
 pub const NOTICE_OPEN_FIREWALL: u8 = 101;
@@ -626,6 +626,11 @@ impl PcController {
         self.send_cmd(Command::Stop);
     }
 
+    pub fn export_logs(&self) -> Result<String, String> {
+        let snap = self.state.lock().unwrap().snap.clone();
+        applog::export_recent_logs(&snap, &downloads_dir()).map(|p| p.to_string_lossy().into_owned())
+    }
+
     pub fn unpair_peer(&self, short_hex: &str) {
         let mut st = self.state.lock().unwrap();
         if st.id_pub.is_empty() {
@@ -851,6 +856,15 @@ fn push_toast(st: &mut Shared, kind: &'static str, text: impl Into<String>) {
 
 fn evaluate_env_notice(state: &State, transport_mode: u8, use_ble: bool, emit_toast: bool) {
     let check = env_check::check_env();
+    if emit_toast {
+        applog::log(
+            "env",
+            &format!(
+                "mode={} wifi={:?} ble_on={} fw_priv={} fw_pub={}",
+                transport_mode, check.wifi, check.ble_on, check.firewall.private_ok, check.firewall.public_ok
+            ),
+        );
+    }
     let mut st = state.lock().unwrap();
     if st.snap.transport_mode != transport_mode {
         return;
@@ -975,8 +989,10 @@ fn apply_hotspot_info(state: &State, info: &hotspot::HotspotInfo) {
     st.snap.hotspot_ip = info.ip.clone();
     st.snap.hotspot_error = info.error.clone();
     if !was_active && info.active {
+        applog::log("hotspot", &format!("active ip={}", info.ip));
         push_toast(&mut st, "ok", "电脑热点已开启");
     } else if !info.error.is_empty() {
+        applog::log("hotspot", &format!("error={}", info.error));
         push_toast(&mut st, "error", info.error.clone());
     }
     st.notify();
@@ -1305,6 +1321,7 @@ fn session_worker(
         mode_cancel.store(false, Ordering::Relaxed);
         let cur_mode = state.lock().unwrap().snap.transport_mode;
         if last_mode != Some(cur_mode) {
+            applog::log("mgr", &format!("enter mode={cur_mode}"));
             last_mode = Some(cur_mode);
             next = None;
             switched = None;
@@ -1522,6 +1539,8 @@ fn session_worker(
                 Event::ShowCode(c) => update_status(&state, "pairing", "请在手机上输入配对码", Some(&c)),
                 Event::Paired { pair_id, pub_key } => {
                     identity::add_peer(&id.public, pair_id, &pub_key);
+                    let short = identity::hex_short(&pair_id);
+                    applog::log("session", &format!("paired peer={short}"));
                     let mut st = state.lock().unwrap();
                     st.refresh_peers();
                     push_toast(&mut st, "ok", "设备配对成功");
@@ -1529,6 +1548,7 @@ fn session_worker(
                 }
                 Event::Ready { pair_id, .. } => {
                     session_pair_id = Some(pair_id);
+                    applog::log("session", &format!("ready peer={}", identity::hex_short(&pair_id)));
                     let (opts, res) = {
                         let mut st = state.lock().unwrap();
                         st.snap.pair_id_short = identity::hex_short(&pair_id);
@@ -1689,6 +1709,7 @@ fn session_worker(
                     st.notify();
                 }
                 Event::Closed(reason) => {
+                    applog::log("session", &format!("closed reason={reason}"));
                     if reason == "握手超时" && !state.lock().unwrap().snap.streaming {
                         handshake_timeout = true;
                     }

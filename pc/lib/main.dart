@@ -219,6 +219,22 @@ class _PcShellPageState extends State<PcShellPage> {
     } catch (_) {}
   }
 
+  Future<String?> _exportLogs() async {
+    final t = McastStrings.of(context);
+    final res = _bridge?.exportLogs();
+    if (res == null || res.isEmpty || res.startsWith('ERROR:')) {
+      _showToast(t.logsExportFailed, kind: 'error');
+      return null;
+    }
+    try {
+      await _winChannel.invokeMethod('revealFile', {'path': res});
+    } catch (_) {}
+    final sep = res.contains('\\') ? '\\' : '/';
+    final name = res.split(sep).last;
+    _showToast(t.logsExported(name), kind: 'ok');
+    return name;
+  }
+
   Future<void> _initNative() async {
     try {
       final size = await _winChannel.invokeMapMethod<Object?, Object?>('getWorkAreaSize');
@@ -490,7 +506,8 @@ class _PcShellPageState extends State<PcShellPage> {
         popoverChild = AboutPopover(
           key: const ValueKey('about'),
           onClose: () => _togglePanel(_SidePanel.about),
-          onOpenReleases: () => _openUrl(McastMeta.releasesUrl),
+          onOpenReleases: (url) => _openUrl(url),
+          onExportLogs: _exportLogs,
         );
       case _SidePanel.none:
         popoverChild = const SizedBox.shrink(key: ValueKey('none'));

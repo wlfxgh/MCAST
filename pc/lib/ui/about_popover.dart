@@ -1,27 +1,90 @@
 import 'package:flutter/material.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
-/// Detached floating About panel displaying only the version and Releases button.
-class AboutPopover extends StatelessWidget {
+/// Detached floating About panel with version, Releases, update check, and log export.
+class AboutPopover extends StatefulWidget {
   const AboutPopover({
     super.key,
     required this.onClose,
     required this.onOpenReleases,
+    required this.onExportLogs,
   });
 
   static const double width = 264.0;
-  static const double height = 228.0;
+  static const double height = 348.0;
 
   final VoidCallback onClose;
-  final VoidCallback onOpenReleases;
+  final ValueChanged<String> onOpenReleases;
+  final Future<String?> Function() onExportLogs;
+
+  @override
+  State<AboutPopover> createState() => _AboutPopoverState();
+}
+
+class _AboutPopoverState extends State<AboutPopover> {
+  bool _checking = false;
+  McastUpdateResult? _update;
+  bool _exporting = false;
+  String? _logText;
+  bool _logOk = false;
+
+  Future<void> _checkUpdate() async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _update = null;
+    });
+    final res = await McastUpdateChecker.checkLatest();
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _update = res;
+    });
+  }
+
+  Future<void> _exportLogs() async {
+    if (_exporting) return;
+    setState(() {
+      _exporting = true;
+      _logText = null;
+    });
+    final name = await widget.onExportLogs();
+    if (!mounted) return;
+    setState(() {
+      _exporting = false;
+      _logOk = name != null && name.isNotEmpty;
+      _logText = name;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final hasNew = _update?.status == McastUpdateStatus.hasUpdate &&
+        (_update?.latestTag.isNotEmpty ?? false);
+    final releaseUrl = hasNew ? _update!.releaseUrl : McastMeta.releasesUrl;
+    final primaryLabel = hasNew ? t.downloadUpdate(_update!.latestTag) : t.releases;
+
+    String? updateStatusText;
+    Color updateStatusColor = p.textSecondary;
+    if (_update != null) {
+      switch (_update!.status) {
+        case McastUpdateStatus.hasUpdate:
+          updateStatusText = t.updateAvailable(_update!.latestTag);
+          updateStatusColor = p.ok;
+        case McastUpdateStatus.upToDate:
+          updateStatusText = t.upToDate(McastMeta.version);
+          updateStatusColor = p.textSecondary;
+        case McastUpdateStatus.error:
+          updateStatusText = t.updateCheckFailed;
+          updateStatusColor = p.danger;
+      }
+    }
+
     return Container(
-      width: width,
-      height: height,
+      width: AboutPopover.width,
+      height: AboutPopover.height,
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.zero,
@@ -51,18 +114,18 @@ class AboutPopover extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                _CloseBtn(onTap: onClose),
+                _CloseBtn(onTap: widget.onClose),
               ],
             ),
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: p.bg,
                       borderRadius: BorderRadius.circular(McastRadius.sm),
@@ -70,7 +133,7 @@ class AboutPopover extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        const McastLogo(size: 36, variant: McastLogoVariant.pc),
+                        const McastLogo(size: 34, variant: McastLogoVariant.pc),
                         const SizedBox(width: 12),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,7 +141,7 @@ class AboutPopover extends StatelessWidget {
                             Text(
                               McastMeta.appName,
                               style: TextStyle(
-                                fontSize: 20,
+                                fontSize: 19,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 1.6,
                                 color: p.ink,
@@ -107,27 +170,75 @@ class AboutPopover extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(height: 12),
                   TactilePress(
                     scale: 0.96,
-                    onTap: onOpenReleases,
+                    onTap: () => widget.onOpenReleases(releaseUrl),
                     child: ChamferPanel(
-                      height: 42,
+                      height: 40,
                       cut: 9,
-                      fillColor: p.deepOcean,
-                      borderColor: p.buttonBorderStrong,
+                      fillColor: hasNew ? p.ok : p.deepOcean,
+                      borderColor: hasNew ? p.ok : p.buttonBorderStrong,
                       borderWidth: 1.1,
-                      spliceColor: p.signalBlue,
+                      spliceColor: hasNew ? p.deepOcean : p.signalBlue,
                       spliceWidth: 22,
                       child: Text(
-                        t.releases,
+                        primaryLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          color: p.onAction,
+                          letterSpacing: 0.4,
+                          color: hasNew ? Colors.white : p.onAction,
                         ),
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _AboutOutlineBtn(
+                    key: const ValueKey('pc-check-update-btn'),
+                    label: _checking ? t.checkingUpdate : t.checkUpdate,
+                    enabled: !_checking,
+                    onTap: _checkUpdate,
+                  ),
+                  if (updateStatusText != null) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      updateStatusText,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: updateStatusColor,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Container(height: 1, color: p.borderSubtle),
+                  const SizedBox(height: 10),
+                  _AboutOutlineBtn(
+                    key: const ValueKey('pc-export-logs-btn'),
+                    label: _exporting ? t.exportingLogs : t.exportLogs,
+                    enabled: !_exporting,
+                    onTap: _exportLogs,
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    _logText != null
+                        ? (_logOk ? t.logsExported(_logText!) : t.logsExportFailed)
+                        : t.logsFeedbackHint,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w500,
+                      color: _logText != null
+                          ? (_logOk ? p.ok : p.danger)
+                          : p.textSecondary,
+                      height: 1.25,
                     ),
                   ),
                 ],
@@ -135,6 +246,66 @@ class AboutPopover extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AboutOutlineBtn extends StatefulWidget {
+  const _AboutOutlineBtn({
+    super.key,
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  State<_AboutOutlineBtn> createState() => _AboutOutlineBtnState();
+}
+
+class _AboutOutlineBtnState extends State<_AboutOutlineBtn> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = McastColors.of(context);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      cursor: widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: TactilePress(
+        scale: 0.96,
+        enabled: widget.enabled,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 110),
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: !widget.enabled
+                ? p.surfaceSubtle
+                : (_hover ? p.surfaceHover : p.bg),
+            borderRadius: BorderRadius.circular(McastRadius.sm),
+            border: Border.all(
+              color: widget.enabled ? p.borderStrong : p.border,
+              width: 1,
+            ),
+          ),
+          child: Text(
+            widget.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: widget.enabled ? p.ink : p.textMuted,
+            ),
+          ),
+        ),
       ),
     );
   }

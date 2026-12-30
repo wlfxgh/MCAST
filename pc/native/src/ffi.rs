@@ -254,6 +254,18 @@ pub unsafe extern "C" fn mcast_pc_unpair_peer(ptr: *mut PcController, id_hex: *c
     }
 }
 
+/// # Safety
+/// `ptr` must be valid. Returned string must be freed with `mcast_pc_free_string`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_export_logs(ptr: *mut PcController) -> *mut c_char {
+    let Some(c) = (unsafe { ptr.as_ref() }) else { return std::ptr::null_mut() };
+    let msg = match c.export_logs() {
+        Ok(path) => path,
+        Err(err) => format!("ERROR:{err}"),
+    };
+    CString::new(msg).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
+}
+
 /// Removes the Windows CNG identity key and peer store (for reset and uninstaller).
 #[unsafe(no_mangle)]
 pub extern "C" fn mcast_pc_delete_identity() -> bool {

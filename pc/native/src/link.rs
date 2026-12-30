@@ -181,6 +181,10 @@ impl Advertiser {
         while publisher.Status()? == WiFiDirectAdvertisementPublisherStatus::Created && t.elapsed() < Duration::from_secs(2) {
             std::thread::sleep(Duration::from_millis(20));
         }
+        crate::applog::log(
+            "wfd",
+            &format!("advertiser opened client={} status={:?}", client, publisher.Status().ok()),
+        );
         Ok(Advertiser { publisher, listener, rx, token, client, tried: false, last_error: None })
     }
 
@@ -193,6 +197,10 @@ impl Advertiser {
         let pairing = info.Pairing().ok();
         let is_paired = pairing.as_ref().and_then(|pr| pr.IsPaired().ok()).unwrap_or(false);
         let can_pair = pairing.as_ref().and_then(|pr| pr.CanPair().ok()).unwrap_or(false);
+        crate::applog::log(
+            "wfd",
+            &format!("incoming request client={} is_paired={} can_pair={}", self.client, is_paired, can_pair),
+        );
 
         let p = WiFiDirectConnectionParameters::new()?;
         // Use GO Intent 14 instead of 15 to avoid FAIL_BOTH_GO_INTENT_15 deadlock on OEM ROMs.
@@ -205,10 +213,12 @@ impl Advertiser {
         if !is_paired && can_pair {
             if let Some(pr) = &pairing {
                 let mut st = custom_pair(pr, &p, Duration::from_secs(20), stop, cancel);
+                crate::applog::log("wfd", &format!("custom_pair status={st:?}"));
                 if st == Some(DevicePairingResultStatus::RemoteDeviceHasAssociation) && !is_interrupted(stop, cancel) {
                     unpair_with_timeout(pr, stop, cancel);
                     std::thread::sleep(Duration::from_millis(250));
                     st = custom_pair(pr, &p, Duration::from_secs(20), stop, cancel);
+                    crate::applog::log("wfd", &format!("custom_pair retry status={st:?}"));
                 }
                 pair_status = st;
             }
@@ -217,12 +227,19 @@ impl Advertiser {
         let mut timed_out = false;
         let mut device = if !is_interrupted(stop, cancel) {
             match WiFiDirectDevice::FromIdAsync2(&id, &p).and_then(|op| wait_op(&op, limit, stop, cancel)) {
-                Ok(Some(d)) => Some(d),
+                Ok(Some(d)) => {
+                    crate::applog::log("wfd", "FromIdAsync2 succeeded");
+                    Some(d)
+                }
                 Ok(None) => {
                     timed_out = !is_interrupted(stop, cancel);
+                    crate::applog::log("wfd", &format!("FromIdAsync2 returned None timed_out={timed_out}"));
                     None
                 }
-                Err(_) => None,
+                Err(e) => {
+                    crate::applog::log("wfd", &format!("FromIdAsync2 error={}", e.code()));
+                    None
+                }
             }
         } else {
             None
@@ -230,34 +247,49 @@ impl Advertiser {
 
         if device.is_none() && is_paired && !is_interrupted(stop, cancel) {
             if let Some(pr) = &pairing {
+                crate::applog::log("wfd", "clearing stale pairing and retrying");
                 unpair_with_timeout(pr, stop, cancel);
                 std::thread::sleep(Duration::from_millis(250));
                 pair_status = custom_pair(pr, &p, Duration::from_secs(20), stop, cancel);
+                crate::applog::log("wfd", &format!("custom_pair after unpair status={pair_status:?}"));
                 if !is_interrupted(stop, cancel) {
                     timed_out = false;
                     device = match WiFiDirectDevice::FromIdAsync2(&id, &p).and_then(|op| wait_op(&op, limit, stop, cancel)) {
-                        Ok(Some(d)) => Some(d),
+                        Ok(Some(d)) => {
+                            crate::applog::log("wfd", "FromIdAsync2 retry succeeded");
+                            Some(d)
+                        }
                         Ok(None) => {
                             timed_out = !is_interrupted(stop, cancel);
+                            crate::applog::log("wfd", &format!("FromIdAsync2 retry None timed_out={timed_out}"));
                             None
                         }
-                        Err(_) => None,
+                        Err(e) => {
+                            crate::applog::log("wfd", &format!("FromIdAsync2 retry error={}", e.code()));
+                            None
+                        }
                     };
                 }
             }
         }
 
         if device.is_none() && !is_interrupted(stop, cancel) {
+            crate::applog::log("wfd", "trying FromIdAsync fallback");
             device = match WiFiDirectDevice::FromIdAsync(&id).and_then(|op| wait_op(&op, limit, stop, cancel)) {
                 Ok(Some(d)) => {
                     timed_out = false;
+                    crate::applog::log("wfd", "FromIdAsync fallback succeeded");
                     Some(d)
                 }
                 Ok(None) => {
                     timed_out = timed_out || !is_interrupted(stop, cancel);
+                    crate::applog::log("wfd", &format!("FromIdAsync fallback None timed_out={timed_out}"));
                     None
                 }
-                Err(_) => None,
+                Err(e) => {
+                    crate::applog::log("wfd", &format!("FromIdAsync fallback error={}", e.code()));
+                    None
+                }
             };
         }
 
@@ -275,12 +307,14 @@ impl Advertiser {
 
         if let Some(d) = device {
             if let Some((local, remote)) = endpoints(&d, stop, cancel)? {
+                crate::applog::log("wfd", &format!("endpoints ready local={local} remote={remote}"));
                 let _ = self.publisher.Stop();
                 self.last_error = None;
                 return Ok(Some(Link { device: d, _listener: Some(self.listener.clone()), local, remote }));
             }
             let _ = d.Close();
             if !is_interrupted(stop, cancel) {
+                crate::applog::log("wfd", "endpoints timed out");
                 self.last_error = Some("未获取到直连 IP".into());
                 self.restart()?;
             }
@@ -301,6 +335,7 @@ impl Advertiser {
         } else {
             "系统配对失败"
         };
+        crate::applog::log("wfd", &format!("accept failed: {err_msg} timed_out={timed_out} pair_status={pair_status:?}"));
         self.last_error = Some(err_msg.into());
         self.restart()?;
         Ok(None)

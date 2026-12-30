@@ -1,5 +1,6 @@
 ﻿//! Windows native backend for MCAST PC client.
 
+pub mod applog;
 pub mod audio;
 pub mod ble;
 pub mod clip;

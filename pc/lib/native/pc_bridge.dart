@@ -62,7 +62,8 @@ class PcBridge {
         _disconnect = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_disconnect'),
         _unpairPeer = lib.lookupFunction<_UnpairC, _UnpairD>('mcast_pc_unpair_peer'),
         _sendFile = lib.lookupFunction<_UnpairC, _UnpairD>('mcast_pc_send_file'),
-        _cancelFile = lib.lookupFunction<_CancelFileC, _CancelFileD>('mcast_pc_cancel_file') {
+        _cancelFile = lib.lookupFunction<_CancelFileC, _CancelFileD>('mcast_pc_cancel_file'),
+        _exportLogs = lib.lookupFunction<_SnapshotC, _SnapshotD>('mcast_pc_export_logs') {
     _ptr = _create();
     _stateCallable = NativeCallable<Void Function(IntPtr)>.listener(_onNativeState);
     _setStateCb(_ptr, _stateCallable!.nativeFunction, 0);
@@ -106,6 +107,7 @@ class PcBridge {
   final _UnpairD _unpairPeer;
   final _UnpairD _sendFile;
   final _CancelFileD _cancelFile;
+  final _SnapshotD _exportLogs;
 
   late final Pointer<Void> _ptr;
   NativeCallable<Void Function(IntPtr)>? _stateCallable;
@@ -233,6 +235,17 @@ class PcBridge {
 
   void cancelFile(int id) {
     if (!_disposed) _cancelFile(_ptr, id);
+  }
+
+  String? exportLogs() {
+    if (_disposed) return null;
+    final cstr = _exportLogs(_ptr);
+    if (cstr == nullptr) return null;
+    try {
+      return cstr.toDartString();
+    } finally {
+      _freeStr(cstr);
+    }
   }
 
   void dispose() {
