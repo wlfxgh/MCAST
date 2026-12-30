@@ -14,6 +14,8 @@ class FloatingToolbar extends StatelessWidget {
     required this.onToggleAudio,
     required this.onPullClipboard,
     required this.onToggleFiles,
+    required this.onRotateLeft,
+    required this.onRotateRight,
     required this.onTogglePin,
     required this.onToggleInfo,
     required this.onToggleSettings,
@@ -32,6 +34,8 @@ class FloatingToolbar extends StatelessWidget {
   final VoidCallback onToggleAudio;
   final VoidCallback onPullClipboard;
   final VoidCallback onToggleFiles;
+  final VoidCallback onRotateLeft;
+  final VoidCallback onRotateRight;
   final VoidCallback onTogglePin;
   final VoidCallback onToggleInfo;
   final VoidCallback onToggleSettings;
@@ -84,6 +88,20 @@ class FloatingToolbar extends StatelessWidget {
                         ? p.deepOcean
                         : (snapshot.hasActiveTransfer ? p.ok : null),
                     onTap: onToggleFiles,
+                  ),
+                  const SizedBox(height: 6),
+                  _ToolButton(
+                    icon: 'rotate-ccw',
+                    tooltip: t.tbRotateLeft,
+                    enabled: snapshot.streaming,
+                    onTap: onRotateLeft,
+                  ),
+                  const SizedBox(height: 6),
+                  _ToolButton(
+                    icon: 'rotate-cw',
+                    tooltip: t.tbRotateRight,
+                    enabled: snapshot.streaming,
+                    onTap: onRotateRight,
                   ),
                   const SizedBox(height: 6),
                   _ToolButton(

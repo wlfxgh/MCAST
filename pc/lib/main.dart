@@ -125,7 +125,9 @@ class _PcShellPageState extends State<PcShellPage> {
   double _workH = 1040.0;
   int _lastVideoW = 0;
   int _lastVideoH = 0;
+  int _quarterTurns = 0;
   bool _wasStreaming = false;
+  bool _wasFileOnlyConnected = false;
   bool _hiddenInTray = false;
   ({int id, String text, String kind})? _toast;
   Timer? _toastTimer;
@@ -249,12 +251,30 @@ class _PcShellPageState extends State<PcShellPage> {
     await _syncWindowGeometry(center: true);
   }
 
+  void _rotateBy(int delta) {
+    final t = McastStrings.of(context);
+    if (!_snap.streaming || _lastVideoW <= 0 || _lastVideoH <= 0) {
+      _showToast(t.toastRotateNeedCast, kind: 'warn');
+      return;
+    }
+    setState(() {
+      _quarterTurns = (_quarterTurns + delta + 4) % 4;
+    });
+    _recalcLiveFrameSize(_lastVideoW, _lastVideoH, center: false);
+    _showToast(t.rotatedToast(_quarterTurns * 90));
+  }
+
   void _onSnapshot(McastSnapshot next) {
     final prevPin = _snap.alwaysOnTop;
     final prevCloseToTray = _snap.closeToTray;
     final prevThemeMode = _snap.themeMode;
     final prevLanguage = _snap.language;
     final hasValidSize = next.videoW > 0 && next.videoH > 0;
+    final orientationFlipped = _wasStreaming &&
+        hasValidSize &&
+        _lastVideoW > 0 &&
+        _lastVideoH > 0 &&
+        ((next.videoW > next.videoH) != (_lastVideoW > _lastVideoH));
     final aspectChanged = _wasStreaming &&
         hasValidSize &&
         _lastVideoW > 0 &&
@@ -263,8 +283,15 @@ class _PcShellPageState extends State<PcShellPage> {
     final enteringLive = next.streaming && hasValidSize && (!_wasStreaming || aspectChanged);
     final leavingLive = _wasStreaming && !next.streaming;
     final firstEnterLive = next.streaming && hasValidSize && !_wasStreaming;
+    final isFileOnly =
+        next.phase == 'connected' && !next.streaming && next.status.contains('文件传输');
+    final enteredFileOnly = isFileOnly && !_wasFileOnlyConnected;
 
     _wasStreaming = next.streaming;
+    _wasFileOnlyConnected = isFileOnly;
+    if (orientationFlipped && _quarterTurns != 0) {
+      _quarterTurns = 0;
+    }
     setState(() => _snap = next);
 
     if (next.alwaysOnTop != prevPin) {
@@ -289,6 +316,10 @@ class _PcShellPageState extends State<PcShellPage> {
         _showToast(t.localizeNativeText(next.toastText), kind: next.toastKind);
       }
     }
+    if (enteredFileOnly && _panel != _SidePanel.files) {
+      setState(() => _panel = _SidePanel.files);
+      _syncWindowGeometry();
+    }
     if (enteringLive) {
       _lastVideoW = next.videoW;
       _lastVideoH = next.videoH;
@@ -299,6 +330,7 @@ class _PcShellPageState extends State<PcShellPage> {
     } else if (leavingLive) {
       _lastVideoW = 0;
       _lastVideoH = 0;
+      _quarterTurns = 0;
       setState(() {
         _frameW = _idleFrameW;
         _frameH = _idleFrameH;
@@ -320,12 +352,15 @@ class _PcShellPageState extends State<PcShellPage> {
   }
 
   Future<void> _recalcLiveFrameSize(int vw, int vh, {bool center = false}) async {
+    final swapped = _quarterTurns.isOdd;
+    final dispW = swapped ? vh : vw;
+    final dispH = swapped ? vw : vh;
     final chromeH = PhoneFrame.headerHeight + PhoneFrame.navBarHeight;
     final maxCanvasH = (_workH * 0.86) - chromeH;
     final maxCanvasW = (_workW * 0.80) - _toolbarGap - FloatingToolbar.width;
-    final scale = math.min(math.min(maxCanvasW / vw, maxCanvasH / vh), 2.5);
-    final cw = (vw * scale).roundToDouble().clamp(300.0, maxCanvasW);
-    final ch = (vh * scale).roundToDouble().clamp(240.0, maxCanvasH);
+    final scale = math.min(math.min(maxCanvasW / dispW, maxCanvasH / dispH), 2.5);
+    final cw = (dispW * scale).roundToDouble().clamp(300.0, maxCanvasW);
+    final ch = (dispH * scale).roundToDouble().clamp(240.0, maxCanvasH);
 
     setState(() {
       _frameW = cw;
@@ -473,6 +508,7 @@ class _PcShellPageState extends State<PcShellPage> {
               textureId: _textureId,
               width: _frameW,
               height: _frameH,
+              quarterTurns: _quarterTurns,
               onStartDrag: () => _winChannel.invokeMethod('startDrag'),
               onMinimize: () => _winChannel.invokeMethod('minimize'),
               onClose: () => _winChannel.invokeMethod(_snap.closeToTray ? 'hideToTray' : 'close'),
@@ -487,6 +523,7 @@ class _PcShellPageState extends State<PcShellPage> {
               onOpenSystemSettings: _openSystemSettings,
               onSetTransportMode: (m) => _bridge?.setTransportMode(m),
               onToggleHotspot: (on) => _bridge?.setHotspot(on),
+              onOpenFiles: () => _togglePanel(_SidePanel.files),
               toast: _toast,
               onToast: _showToast,
             ),
@@ -504,6 +541,8 @@ class _PcShellPageState extends State<PcShellPage> {
               onToggleAudio: () => _bridge?.toggleOption(McastOpt.audio),
               onPullClipboard: _pullClipboardWithToast,
               onToggleFiles: () => _togglePanel(_SidePanel.files),
+              onRotateLeft: () => _rotateBy(-1),
+              onRotateRight: () => _rotateBy(1),
               onTogglePin: () {
                 final next = !_snap.alwaysOnTop;
                 _bridge?.setAlwaysOnTop(next);

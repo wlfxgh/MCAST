@@ -26,6 +26,8 @@ class PhoneFrame extends StatefulWidget {
     required this.onOpenSystemSettings,
     required this.onSetTransportMode,
     required this.onToggleHotspot,
+    required this.onOpenFiles,
+    this.quarterTurns = 0,
     this.toast,
     this.onToast,
   });
@@ -34,6 +36,7 @@ class PhoneFrame extends StatefulWidget {
   final int textureId;
   final double width;
   final double height;
+  final int quarterTurns;
   final VoidCallback onStartDrag;
   final VoidCallback onMinimize;
   final VoidCallback onClose;
@@ -48,6 +51,7 @@ class PhoneFrame extends StatefulWidget {
   final ValueChanged<String> onOpenSystemSettings;
   final ValueChanged<int> onSetTransportMode;
   final ValueChanged<bool> onToggleHotspot;
+  final VoidCallback onOpenFiles;
   final ({int id, String text, String kind})? toast;
   final void Function(String text, {String kind})? onToast;
 
@@ -70,9 +74,14 @@ class _PhoneFrameState extends State<PhoneFrame> {
   }
 
   Offset _norm(Offset local, Size box) {
-    final nx = (local.dx / box.width.clamp(1.0, double.infinity)).clamp(0.0, 1.0);
-    final ny = (local.dy / box.height.clamp(1.0, double.infinity)).clamp(0.0, 1.0);
-    return Offset(nx, ny);
+    final u = (local.dx / box.width.clamp(1.0, double.infinity)).clamp(0.0, 1.0);
+    final v = (local.dy / box.height.clamp(1.0, double.infinity)).clamp(0.0, 1.0);
+    return switch (widget.quarterTurns % 4) {
+      1 => Offset(v, 1.0 - u),
+      2 => Offset(1.0 - u, 1.0 - v),
+      3 => Offset(1.0 - v, u),
+      _ => Offset(u, v),
+    };
   }
 
   Color _stateColor(McastPalette p) {
@@ -297,13 +306,17 @@ class _PhoneFrameState extends State<PhoneFrame> {
                             onPointerSignal: (signal) {
                               if (signal is PointerScrollEvent && s.controlEnabled) {
                                 final n = _norm(signal.localPosition, box);
-                                final dy = (-signal.scrollDelta.dy * 2.0).round();
+                                final rawDy = (-signal.scrollDelta.dy * 2.0).round();
+                                final dy = (widget.quarterTurns % 4 == 2) ? -rawDy : rawDy;
                                 if (dy != 0) {
                                   widget.onControl(McastCtl.scroll(n.dx, n.dy, dy));
                                 }
                               }
                             },
-                            child: Texture(textureId: widget.textureId),
+                            child: RotatedBox(
+                              quarterTurns: widget.quarterTurns % 4,
+                              child: Texture(textureId: widget.textureId),
+                            ),
                           ),
                         );
                       }
@@ -311,6 +324,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                         snapshot: s,
                         onSetTransportMode: widget.onSetTransportMode,
                         onToggleHotspot: widget.onToggleHotspot,
+                        onOpenFiles: widget.onOpenFiles,
                         onCopied: (label) => widget.onToast?.call(label, kind: 'ok'),
                       );
                     },
@@ -835,12 +849,14 @@ class _IdleOverlay extends StatelessWidget {
     required this.snapshot,
     required this.onSetTransportMode,
     required this.onToggleHotspot,
+    required this.onOpenFiles,
     this.onCopied,
   });
 
   final McastSnapshot snapshot;
   final ValueChanged<int> onSetTransportMode;
   final ValueChanged<bool> onToggleHotspot;
+  final VoidCallback onOpenFiles;
   final ValueChanged<String>? onCopied;
 
   Color _accentPigment(McastPalette p) {
@@ -994,6 +1010,31 @@ class _IdleOverlay extends StatelessWidget {
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
+                                  ),
+                                ] else if (snapshot.phase == 'connected' && !snapshot.streaming) ...[
+                                  if (snapshot.status.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(maxWidth: 280),
+                                      child: Text(
+                                        t.localizeNativeText(snapshot.status).replaceAll('\n', ' '),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: p.textSecondary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 10),
+                                  _HotspotActionButton(
+                                    key: const ValueKey('pc-connected-open-files'),
+                                    label: t.openFilesBtn,
+                                    danger: false,
+                                    enabled: true,
+                                    onTap: onOpenFiles,
                                   ),
                                 ],
                                 if (showLan) ...[
