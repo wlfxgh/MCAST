@@ -860,8 +860,14 @@ fn evaluate_env_notice(state: &State, transport_mode: u8, use_ble: bool, emit_to
         applog::log(
             "env",
             &format!(
-                "mode={} wifi={:?} ble_on={} fw_priv={} fw_pub={}",
-                transport_mode, check.wifi, check.ble_on, check.firewall.private_ok, check.firewall.public_ok
+                "mode={} wifi={:?} ble_on={} fw_active={} dom={} priv={} pub={}",
+                transport_mode,
+                check.wifi,
+                check.ble_on,
+                check.firewall.active_profiles,
+                check.firewall.domain_ok,
+                check.firewall.private_ok,
+                check.firewall.public_ok
             ),
         );
     }
@@ -871,6 +877,65 @@ fn evaluate_env_notice(state: &State, transport_mode: u8, use_ble: bool, emit_to
     }
     let no_local_ips = st.snap.local_ips.is_empty();
     let fw = check.firewall;
+
+    let fw_issue: Option<(Notice, &'static str, &'static str)> =
+        if transport_mode == mode::DIRECT || transport_mode == mode::HOTSPOT {
+            if !fw.public_ok {
+                Some((
+                    Notice {
+                        text: "Windows 防火墙尚未放行 MCAST 公用网络，直连与热点可能握手超时。".into(),
+                        target: NOTICE_OPEN_FIREWALL,
+                    },
+                    "warn",
+                    "Windows 防火墙尚未放行 MCAST 公用网络",
+                ))
+            } else {
+                None
+            }
+        } else if !fw.active_lan_ok() {
+            let active = fw.active_profiles;
+            let miss_priv = (active & 2 != 0) && !fw.private_ok;
+            let miss_pub = (active & 4 != 0) && !fw.public_ok;
+            if miss_priv && miss_pub {
+                Some((
+                    Notice {
+                        text: "Windows 防火墙尚未放行 MCAST（专用/公用网络），可能导致连接或握手超时。".into(),
+                        target: NOTICE_OPEN_FIREWALL,
+                    },
+                    "warn",
+                    "Windows 防火墙尚未放行 MCAST，请点击上方按钮检查",
+                ))
+            } else if miss_pub {
+                Some((
+                    Notice {
+                        text: "Windows 防火墙尚未放行 MCAST 公用网络，当前网络可能拦截同网连接。".into(),
+                        target: NOTICE_OPEN_FIREWALL,
+                    },
+                    "warn",
+                    "Windows 防火墙尚未放行 MCAST 公用网络",
+                ))
+            } else if miss_priv {
+                Some((
+                    Notice {
+                        text: "Windows 防火墙尚未放行 MCAST 专用网络，当前网络可能拦截同网连接。".into(),
+                        target: NOTICE_OPEN_FIREWALL,
+                    },
+                    "warn",
+                    "Windows 防火墙尚未放行 MCAST 专用网络",
+                ))
+            } else {
+                Some((
+                    Notice {
+                        text: "Windows 防火墙尚未放行 MCAST，当前网络可能拦截连接。".into(),
+                        target: NOTICE_OPEN_FIREWALL,
+                    },
+                    "warn",
+                    "Windows 防火墙尚未放行 MCAST，请点击上方按钮检查",
+                ))
+            }
+        } else {
+            None
+        };
 
     let issue: Option<(Notice, &'static str, &'static str)> = if transport_mode == mode::DIRECT
         && check.wifi == env_check::WifiState::Off
@@ -892,33 +957,8 @@ fn evaluate_env_notice(state: &State, transport_mode: u8, use_ble: bool, emit_to
             "warn",
             "未检测到无线网卡，请改用同网连接",
         ))
-    } else if !fw.public_ok && !fw.private_ok {
-        Some((
-            Notice {
-                text: "Windows 防火墙尚未放行 MCAST（专用/公用网络），可能导致连接或握手超时。".into(),
-                target: NOTICE_OPEN_FIREWALL,
-            },
-            "warn",
-            "Windows 防火墙尚未放行 MCAST，请点击上方按钮检查",
-        ))
-    } else if !fw.public_ok && (transport_mode == mode::DIRECT || transport_mode == mode::HOTSPOT) {
-        Some((
-            Notice {
-                text: "Windows 防火墙尚未放行 MCAST 公用网络，直连与热点可能握手超时。".into(),
-                target: NOTICE_OPEN_FIREWALL,
-            },
-            "warn",
-            "Windows 防火墙尚未放行 MCAST 公用网络",
-        ))
-    } else if !fw.private_ok && transport_mode == mode::LAN {
-        Some((
-            Notice {
-                text: "Windows 防火墙尚未放行 MCAST 专用网络，同网连接可能被拦截。".into(),
-                target: NOTICE_OPEN_FIREWALL,
-            },
-            "warn",
-            "Windows 防火墙尚未放行 MCAST 专用网络",
-        ))
+    } else if let Some(fw_it) = fw_issue {
+        Some(fw_it)
     } else if transport_mode == mode::LAN && no_local_ips {
         Some((
             Notice {

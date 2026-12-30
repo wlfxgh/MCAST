@@ -581,7 +581,7 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
             if (auto* s = std::get_if<std::string>(&it->second)) {
               if (*s == "firewall") {
                 ShellExecuteW(raw->hwnd, L"open", L"control.exe",
-                              L"/name Microsoft.WindowsFirewall /page pageAllowApps",
+                              L"/name Microsoft.WindowsFirewall /page pageConfigureApps",
                               nullptr, SW_SHOWNORMAL);
               } else if (*s == "wifi") {
                 ShellExecuteW(raw->hwnd, L"open", L"ms-settings:network-wifi",

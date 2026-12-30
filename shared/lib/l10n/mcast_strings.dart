@@ -427,6 +427,12 @@ class McastStrings {
           'Windows Firewall is not allowing MCAST (Public)',
       'Windows 防火墙尚未放行 MCAST 专用网络，同网连接可能被拦截。':
           'Windows Firewall is not allowing MCAST on Private networks. LAN mode may be blocked.',
+      'Windows 防火墙尚未放行 MCAST 专用网络，当前网络可能拦截同网连接。':
+          'Windows Firewall is not allowing MCAST on Private networks. LAN mode may be blocked.',
+      'Windows 防火墙尚未放行 MCAST 公用网络，当前网络可能拦截同网连接。':
+          'Windows Firewall is not allowing MCAST on Public networks. LAN mode may be blocked.',
+      'Windows 防火墙尚未放行 MCAST，当前网络可能拦截连接。':
+          'Windows Firewall is not allowing MCAST on the active network profile.',
       'Windows 防火墙尚未放行 MCAST 专用网络':
           'Windows Firewall is not allowing MCAST (Private)',
       '未检测到可用局域网地址，请确认电脑已接入 Wi-Fi 或网线。':

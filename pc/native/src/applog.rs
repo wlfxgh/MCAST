@@ -198,6 +198,8 @@ pub fn export_recent_logs(snap: &PcSnapshot, download_dir: &Path) -> Result<Path
             "Paired Devices Count: {}\n",
             "Wi-Fi Radio: {:?}\n",
             "BLE Available: {}\n",
+            "Firewall Active Profiles: {}\n",
+            "Firewall Domain OK: {}\n",
             "Firewall Private OK: {}\n",
             "Firewall Public OK: {}\n",
         ),
@@ -217,6 +219,8 @@ pub fn export_recent_logs(snap: &PcSnapshot, download_dir: &Path) -> Result<Path
         snap.paired_peers.len(),
         env.wifi,
         env.ble_on,
+        env.firewall.active_profiles,
+        env.firewall.domain_ok,
         env.firewall.private_ok,
         env.firewall.public_ok,
     );
