@@ -94,6 +94,7 @@ pub struct PcSnapshot {
     pub language: u8,
     pub resolution: u16,
     pub transport_mode: u8,
+    pub file_only: bool,
     pub local_ips: Vec<String>,
     pub peer_ip: String,
     pub hotspot_active: bool,
@@ -148,6 +149,7 @@ impl Default for PcSnapshot {
             language: s.language,
             resolution: s.resolution,
             transport_mode: s.transport_mode,
+            file_only: s.file_only,
             local_ips: Vec::new(),
             peer_ip: String::new(),
             hotspot_active: false,
@@ -234,7 +236,7 @@ impl PcSnapshot {
                 "\"phase\":{},\"status\":{},\"pairingCode\":{},\"gpuName\":{},",
                 "\"streaming\":{},\"videoW\":{},\"videoH\":{},",
                 "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"closeToTray\":{},\"themeMode\":{},\"language\":{},\"resolution\":{},",
-                "\"transportMode\":{},\"localIps\":[{}],\"peerIp\":{},",
+                "\"transportMode\":{},\"fileOnly\":{},\"localIps\":[{}],\"peerIp\":{},",
                 "\"hotspotActive\":{},\"hotspotBusy\":{},\"hotspotSsid\":{},\"hotspotPass\":{},\"hotspotIp\":{},\"hotspotError\":{},",
                 "\"linkFreq\":{},\"phoneStaFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
                 "\"toastSeq\":{},\"toastText\":{},\"toastKind\":{},",
@@ -259,6 +261,7 @@ impl PcSnapshot {
             self.language,
             self.resolution,
             self.transport_mode,
+            self.file_only,
             local_ips.join(","),
             json_escape(&self.peer_ip),
             self.hotspot_active,
@@ -498,6 +501,7 @@ impl PcController {
             swap_nav_keys: snap.swap_nav_keys,
             resolution: snap.resolution,
             transport_mode: snap.transport_mode,
+            file_only: snap.file_only,
             close_to_tray: snap.close_to_tray,
             theme_mode: snap.theme_mode,
             language: snap.language,
@@ -583,6 +587,28 @@ impl PcController {
             self.mode_cancel.store(true, Ordering::Relaxed);
             self.send_cmd(Command::Stop);
         }
+    }
+
+    pub fn set_file_only(&self, on: bool) {
+        let mut st = self.state.lock().unwrap();
+        st.snap.file_only = on;
+        Self::save_settings(&st.snap);
+        st.notify();
+    }
+
+    pub fn request_start_cast(&self) {
+        let session = {
+            let mut st = self.state.lock().unwrap();
+            if st.snap.streaming {
+                return;
+            }
+            let Some(sess) = st.session.clone() else { return };
+            st.snap.status = "已请求投屏\n请在手机上允许录屏".into();
+            push_toast(&mut st, "info", "已向手机发送投屏请求，请在手机上允许录屏");
+            st.notify();
+            sess
+        };
+        session.send(Command::Control(vec![ctl::START_CAST]));
     }
 
     pub fn set_hotspot(&self, on: bool) {
@@ -1545,7 +1571,8 @@ fn session_worker(
                     };
                     let sta_freq = st.snap.phone_sta_freq;
                     let (is_dbs, conflict_target) = classify_conflict(owner, freq, sta_freq);
-                    let auto_target = if switched.is_none()
+                    let auto_target = if !st.snap.file_only
+                        && switched.is_none()
                         && (st.snap.options & opt::AUTO_DBS != 0)
                         && conflict_target != 0
                     {
@@ -1582,8 +1609,14 @@ fn session_worker(
                     auto_target.is_some()
                 };
                 if !auto_switch {
-                    update_status(&state, "connected", "已连接\n等待手机画面", None);
-                    session.send(Command::Control(vec![ctl::GO]));
+                    let pc_file_only = state.lock().unwrap().snap.file_only;
+                    update_status(
+                        &state,
+                        "connected",
+                        if pc_file_only { "已连接（文件传输模式）" } else { "已连接\n等待手机画面" },
+                        None,
+                    );
+                    session.send(Command::Control(ctl::go(pc_file_only)));
                 }
             }
 
@@ -1624,8 +1657,14 @@ fn session_worker(
                             }
                             st.notify();
                         }
-                        update_status(&state, "connected", "已连接\n等待手机画面", None);
-                        session.send(Command::Control(vec![ctl::GO]));
+                        let pc_file_only = state.lock().unwrap().snap.file_only;
+                        update_status(
+                            &state,
+                            "connected",
+                            if pc_file_only { "已连接（文件传输模式）" } else { "已连接\n等待手机画面" },
+                            None,
+                        );
+                        session.send(Command::Control(ctl::go(pc_file_only)));
                     } else {
                         update_status(&state, "probing", "正在检测连接质量", None);
                         if opts & opt::CHANNEL != 0 {

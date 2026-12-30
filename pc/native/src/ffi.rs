@@ -172,6 +172,24 @@ pub unsafe extern "C" fn mcast_pc_set_transport_mode(ptr: *mut PcController, mod
 /// # Safety
 /// `ptr` must be valid.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_set_file_only(ptr: *mut PcController, on: bool) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.set_file_only(on);
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_request_start_cast(ptr: *mut PcController) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.request_start_cast();
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn mcast_pc_set_hotspot(ptr: *mut PcController, on: bool) {
     if let Some(c) = unsafe { ptr.as_ref() } {
         c.set_hotspot(on);

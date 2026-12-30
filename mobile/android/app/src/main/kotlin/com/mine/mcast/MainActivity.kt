@@ -311,8 +311,16 @@ class MainActivity : FlutterActivity() {
 
     private fun emitState() {
         val s = CastService.state
-        if (s == CastService.READY && !CastService.fileOnly && !askedCapture) askCapture()
-        if (s == CastService.IDLE) askedCapture = false
+        if (s == CastService.READY && CastService.pendingCastRequest) {
+            CastService.pendingCastRequest = false
+            askCapture()
+        } else if (s == CastService.READY && !CastService.fileOnly && !askedCapture) {
+            askCapture()
+        }
+        if (s == CastService.IDLE) {
+            askedCapture = false
+            CastService.pendingCastRequest = false
+        }
         eventSink?.success(buildStateMap())
     }
 
@@ -459,7 +467,13 @@ class MainActivity : FlutterActivity() {
                         .putExtra("data", data)
                 )
             } else {
-                showToast(L10n.pick(isEn(), "未授予录屏权限，请点击「开始投屏」重新允许", "Screen capture denied. Tap Start Casting to allow."), long = true)
+                CastService.captureDenied(this)
+                val msg = if (CastService.fileOnly) {
+                    L10n.pick(isEn(), "已取消录屏授权，仍保持文件传输连接", "Capture canceled — staying in file transfer mode")
+                } else {
+                    L10n.pick(isEn(), "未授予录屏权限，请点击「开始投屏」重新允许", "Screen capture denied. Tap Start Casting to allow.")
+                }
+                showToast(msg, long = true)
             }
         } else if (requestCode == REQ_PICK_FILE && resultCode == RESULT_OK && data?.data != null) {
             val uri = data.data!!

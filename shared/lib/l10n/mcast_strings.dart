@@ -185,6 +185,18 @@ class McastStrings {
   String get toastRotateNeedCast =>
       en ? 'Rotation is available while casting' : '开始投屏后可旋转画面';
   String get openFilesBtn => en ? 'File Transfer' : '文件传输';
+  String get modeCast => en ? 'Cast' : '投屏模式';
+  String get modeFileOnly => en ? 'File Only' : '仅传文件';
+  String get fileOnlyToggleLabel =>
+      en ? 'File only (no capture)' : '仅传文件（不弹录屏）';
+  String get fileOnlyConnectedHint =>
+      en ? 'Connected · File mode' : '当前仅传文件';
+  String get startCastBtn => en ? 'Start Casting' : '开启投屏';
+  String get toastModeFileOnly => en
+      ? 'File Transfer Only — phone will not prompt capture'
+      : '已切换为仅传文件模式，连接时不弹录屏';
+  String get toastModeCast =>
+      en ? 'Screen Cast mode enabled' : '已切换为投屏模式';
 
   // ---- PC Settings Popover ----
   String get settingsTitle => en ? 'Settings' : '设置';
@@ -300,7 +312,7 @@ class McastStrings {
   String get pickFile => en ? 'Send File' : '选择文件';
   String get openFolder => en ? 'Open Folder' : '打开目录';
   String get dragDropHint =>
-      en ? 'Drag & drop files onto the cast window' : '可直接拖入文件到投屏窗口发送';
+      en ? 'Drag & drop files onto the main window' : '可直接拖入文件到主窗口发送';
   String get noTransfers => en ? 'No transfers yet' : '暂无传输记录';
   String get badgeRecv => en ? 'IN' : '接收';
   String get badgeSend => en ? 'OUT' : '发送';
@@ -321,7 +333,7 @@ class McastStrings {
   }
 
   // ---- Mobile Strings ----
-  String get mobileConnect => en ? 'Connect PC' : '连接电脑';
+  String get mobileConnect => en ? 'Connect & Cast' : '连接并投屏';
   String get mobileFileOnlyConnect => en ? 'File Transfer Only' : '仅传文件（不投屏）';
   String get mobileUpgradeCast => en ? 'Start Casting' : '开启投屏';
   String get mobileVerifyPair => en ? 'Verify Code' : '验证配对';
@@ -403,6 +415,16 @@ class McastStrings {
       '已连接，请允许录屏': 'Connected — allow screen capture',
       '已连接，可互传文件': 'Connected — ready for file transfer',
       '已连接（文件传输模式）': 'Connected (File Transfer)',
+      '已连接\n等待手机画面': 'Connected\nWaiting for phone display',
+      '已请求投屏\n请在手机上允许录屏': 'Casting requested\nAllow screen capture on phone',
+      '已向手机发送投屏请求，请在手机上允许录屏':
+          'Cast request sent — allow screen capture on phone',
+      '已连接\n未允许录屏，仍可互传文件': 'Connected\nCapture declined — file transfer ready',
+      '电脑请求开启投屏，请允许录屏': 'PC requested casting — allow screen capture',
+      '电脑当前为「仅传文件」模式，已跳过录屏':
+          'PC is in File Transfer Only mode — screen capture skipped',
+      '已取消录屏授权，仍保持文件传输连接':
+          'Capture canceled — staying in file transfer mode',
       '已连接\n手机尚未开启操控权限': 'Connected\nAccessibility control not enabled',
       '已连接\n请在手机上允许录屏': 'Connected\nAllow screen capture on phone',
       '正在投屏': 'Casting',

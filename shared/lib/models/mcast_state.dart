@@ -146,6 +146,7 @@ class McastCtl {
   static const int editCode = 13;
   static const int clipPullCode = 14;
   static const int resolutionCode = 15;
+  static const int startCastCode = 16;
 
   static const int phoneOwner = 1;
   static const int pcOwner = 2;
@@ -304,6 +305,7 @@ class McastSnapshot {
     this.pairingCode = '',
     this.gpuName = '',
     this.streaming = false,
+    this.fileOnly = false,
     this.videoW = 0,
     this.videoH = 0,
     this.options = McastOpt.defaultAll,
@@ -354,6 +356,7 @@ class McastSnapshot {
   final String pairingCode;
   final String gpuName;
   final bool streaming;
+  final bool fileOnly;
   final int videoW;
   final int videoH;
   final int options;
@@ -498,6 +501,7 @@ class McastSnapshot {
       pairingCode: (json['pairingCode'] as String?) ?? '',
       gpuName: (json['gpuName'] as String?) ?? '',
       streaming: (json['streaming'] as bool?) ?? false,
+      fileOnly: (json['fileOnly'] as bool?) ?? false,
       videoW: (json['videoW'] as num?)?.toInt() ?? 0,
       videoH: (json['videoH'] as num?)?.toInt() ?? 0,
       options: (json['options'] as num?)?.toInt() ?? McastOpt.defaultAll,

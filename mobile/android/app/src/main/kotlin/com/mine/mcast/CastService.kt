@@ -61,6 +61,7 @@ class CastService : Service() {
         @Volatile var transportMode = 0
         @Volatile var language = 0
         @Volatile var fileOnly = false
+        @Volatile var pendingCastRequest = false
         @Volatile var hotspotActive = false
         @Volatile var hotspotSsid = ""
         @Volatile var hotspotPass = ""
@@ -117,6 +118,10 @@ class CastService : Service() {
         fun stop(c: Context) {
             c.startService(Intent(c, CastService::class.java).setAction("stop"))
         }
+
+        fun captureDenied(c: Context) {
+            c.startService(Intent(c, CastService::class.java).setAction("capture_denied"))
+        }
     }
 
     @Volatile private var stopping = false
@@ -171,7 +176,22 @@ class CastService : Service() {
                 }
                 return START_NOT_STICKY
             }
+            "capture_denied" -> {
+                pendingCastRequest = false
+                if (state == READY && activeFileOnly) {
+                    startForeground(
+                        1,
+                        note(L10n.pick(en(), "文件传输已连接", "Connected for file transfer")),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+                    )
+                    Core.status("已连接（文件传输模式）")
+                } else if (state == READY) {
+                    Core.status("已连接\n未允许录屏，仍可互传文件")
+                }
+                return START_NOT_STICKY
+            }
             "capture" -> {
+                pendingCastRequest = false
                 val hasAudio = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
@@ -219,6 +239,7 @@ class CastService : Service() {
         activeManualIp = reqIp
         activeFileOnly = reqFileOnly
         fileOnly = reqFileOnly
+        pendingCastRequest = false
         transportMode = reqMode
         startForeground(1, note(L10n.pick(en(), "正在连接电脑", "Connecting to PC")), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         if (worker != null) {
@@ -399,6 +420,12 @@ class CastService : Service() {
                         10 -> {
                             val cap = capture
                             if (cap == null) {
+                                val wasFileOnly = activeFileOnly
+                                val pcFileOnly = b.size >= 2 && b[1].toInt() == 1
+                                if (pcFileOnly) {
+                                    activeFileOnly = true
+                                    fileOnly = true
+                                }
                                 if (activeFileOnly) {
                                     set(READY, L10n.pick(en(), "已连接，可互传文件", "Connected — ready for file transfer"))
                                     Core.status("已连接（文件传输模式）")
@@ -407,6 +434,13 @@ class CastService : Service() {
                                         note(L10n.pick(en(), "文件传输已连接", "Connected for file transfer")),
                                         ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
                                     )
+                                    if (!wasFileOnly && pcFileOnly) {
+                                        toast(
+                                            this,
+                                            L10n.pick(en(), "电脑当前为「仅传文件」模式，已跳过录屏", "PC is in File Transfer Only mode — screen capture skipped"),
+                                            long = true,
+                                        )
+                                    }
                                 } else {
                                     set(READY, L10n.pick(en(), "已连接，请允许录屏", "Connected — allow screen capture"))
                                     Core.status(
@@ -434,6 +468,20 @@ class CastService : Service() {
                             val cap = ((b[1].toInt() and 0xff) shl 8) or (b[2].toInt() and 0xff)
                             maxShortSide = cap
                             capture?.setMaxShortSide(cap)
+                        }
+                        16 -> if (capture == null && state == READY) {
+                            pendingCastRequest = true
+                            startForeground(
+                                1,
+                                note(L10n.pick(en(), "电脑请求开启投屏，点此允许录屏", "PC requested casting — tap to allow")),
+                                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+                            )
+                            toast(
+                                this,
+                                L10n.pick(en(), "电脑请求开启投屏，请允许录屏", "PC requested casting — allow screen capture"),
+                                long = true,
+                            )
+                            notifyUi()
                         }
                         else -> if ((options and Core.OPT_CONTROL) != 0) {
                             ControlService.instance?.handle(b)
@@ -590,6 +638,7 @@ class CastService : Service() {
         stopping = false
         activeFileOnly = false
         fileOnly = false
+        pendingCastRequest = false
         set(IDLE, why)
         val idleNormal = why == "已断开" || why == "未连接" || why == "投屏已结束" ||
             why == "Disconnected" || why == "Not connected" || why == "Casting ended"

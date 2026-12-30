@@ -54,6 +54,8 @@ class PcBridge {
         _setLanguage = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_set_language'),
         _setResolution = lib.lookupFunction<_SetU16C, _SetU16D>('mcast_pc_set_resolution'),
         _setTransportMode = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_set_transport_mode'),
+        _setFileOnly = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_file_only'),
+        _requestStartCast = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_request_start_cast'),
         _setHotspot = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_hotspot'),
         _switchChannel = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_switch_channel'),
         _dismissNotice = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_dismiss_notice'),
@@ -98,6 +100,8 @@ class PcBridge {
   final _SwitchChD _setLanguage;
   final _SetU16D _setResolution;
   final _SwitchChD _setTransportMode;
+  final _SetBoolD _setFileOnly;
+  final _VoidOpD _requestStartCast;
   final _SetBoolD _setHotspot;
   final _SwitchChD _switchChannel;
   final _VoidOpD _dismissNotice;
@@ -187,6 +191,14 @@ class PcBridge {
 
   void setTransportMode(int mode) {
     if (!_disposed) _setTransportMode(_ptr, mode);
+  }
+
+  void setFileOnly(bool on) {
+    if (!_disposed) _setFileOnly(_ptr, on);
+  }
+
+  void requestStartCast() {
+    if (!_disposed) _requestStartCast(_ptr);
   }
 
   void setHotspot(bool on) {

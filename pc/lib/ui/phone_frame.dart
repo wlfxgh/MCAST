@@ -25,6 +25,8 @@ class PhoneFrame extends StatefulWidget {
     required this.onDismissNotice,
     required this.onOpenSystemSettings,
     required this.onSetTransportMode,
+    required this.onSetFileOnly,
+    required this.onRequestStartCast,
     required this.onToggleHotspot,
     required this.onOpenFiles,
     this.quarterTurns = 0,
@@ -50,6 +52,8 @@ class PhoneFrame extends StatefulWidget {
   final VoidCallback onDismissNotice;
   final ValueChanged<String> onOpenSystemSettings;
   final ValueChanged<int> onSetTransportMode;
+  final ValueChanged<bool> onSetFileOnly;
+  final VoidCallback onRequestStartCast;
   final ValueChanged<bool> onToggleHotspot;
   final VoidCallback onOpenFiles;
   final ({int id, String text, String kind})? toast;
@@ -323,6 +327,8 @@ class _PhoneFrameState extends State<PhoneFrame> {
                       return _IdleOverlay(
                         snapshot: s,
                         onSetTransportMode: widget.onSetTransportMode,
+                        onSetFileOnly: widget.onSetFileOnly,
+                        onRequestStartCast: widget.onRequestStartCast,
                         onToggleHotspot: widget.onToggleHotspot,
                         onOpenFiles: widget.onOpenFiles,
                         onCopied: (label) => widget.onToast?.call(label, kind: 'ok'),
@@ -848,6 +854,8 @@ class _IdleOverlay extends StatelessWidget {
   const _IdleOverlay({
     required this.snapshot,
     required this.onSetTransportMode,
+    required this.onSetFileOnly,
+    required this.onRequestStartCast,
     required this.onToggleHotspot,
     required this.onOpenFiles,
     this.onCopied,
@@ -855,6 +863,8 @@ class _IdleOverlay extends StatelessWidget {
 
   final McastSnapshot snapshot;
   final ValueChanged<int> onSetTransportMode;
+  final ValueChanged<bool> onSetFileOnly;
+  final VoidCallback onRequestStartCast;
   final ValueChanged<bool> onToggleHotspot;
   final VoidCallback onOpenFiles;
   final ValueChanged<String>? onCopied;
@@ -917,10 +927,26 @@ class _IdleOverlay extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              _TransportModeBar(
-                selected: snapshot.transportMode,
-                enabled: canSwitchMode,
-                onSelect: onSetTransportMode,
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: _TransportModeBar(
+                      selected: snapshot.transportMode,
+                      enabled: canSwitchMode,
+                      onSelect: onSetTransportMode,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: _SessionPurposeBar(
+                      fileOnly: snapshot.fileOnly,
+                      enabled: canSwitchMode,
+                      onSelect: onSetFileOnly,
+                    ),
+                  ),
+                ],
               ),
               const Spacer(),
               AnimatedSwitcher(
@@ -1029,12 +1055,25 @@ class _IdleOverlay extends StatelessWidget {
                                     ),
                                   ],
                                   const SizedBox(height: 10),
-                                  _HotspotActionButton(
-                                    key: const ValueKey('pc-connected-open-files'),
-                                    label: t.openFilesBtn,
-                                    danger: false,
-                                    enabled: true,
-                                    onTap: onOpenFiles,
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      _HotspotActionButton(
+                                        key: const ValueKey('pc-connected-open-files'),
+                                        label: t.openFilesBtn,
+                                        danger: false,
+                                        enabled: true,
+                                        onTap: onOpenFiles,
+                                      ),
+                                      _HotspotActionButton(
+                                        key: const ValueKey('pc-connected-start-cast'),
+                                        label: t.startCastBtn,
+                                        danger: false,
+                                        enabled: true,
+                                        onTap: onRequestStartCast,
+                                      ),
+                                    ],
                                   ),
                                 ],
                                 if (showLan) ...[
@@ -1081,7 +1120,6 @@ class _TransportModeBar extends StatelessWidget {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
     return Container(
-      width: 234,
       height: 28,
       decoration: BoxDecoration(
         color: p.surface,
@@ -1109,6 +1147,57 @@ class _TransportModeBar extends StatelessWidget {
   }
 }
 
+class _SessionPurposeBar extends StatelessWidget {
+  const _SessionPurposeBar({
+    required this.fileOnly,
+    required this.enabled,
+    required this.onSelect,
+  });
+
+  final bool fileOnly;
+  final bool enabled;
+  final ValueChanged<bool> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = McastColors.of(context);
+    final t = McastStrings.of(context);
+    return Container(
+      height: 28,
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(McastRadius.sm),
+        border: Border.all(color: p.borderStrong, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          Expanded(
+            child: _ModeSegment(
+              key: const ValueKey('pc-purpose-cast'),
+              label: t.modeCast,
+              selected: !fileOnly,
+              enabled: enabled,
+              onTap: () => onSelect(false),
+            ),
+          ),
+          Container(width: 1, color: p.border),
+          Expanded(
+            child: _ModeSegment(
+              key: const ValueKey('pc-purpose-file-only'),
+              label: t.modeFileOnly,
+              selected: fileOnly,
+              enabled: enabled,
+              selectedBg: p.ok,
+              onTap: () => onSelect(true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ModeSegment extends StatefulWidget {
   const _ModeSegment({
     super.key,
@@ -1116,12 +1205,14 @@ class _ModeSegment extends StatefulWidget {
     required this.selected,
     required this.enabled,
     required this.onTap,
+    this.selectedBg,
   });
 
   final String label;
   final bool selected;
   final bool enabled;
   final VoidCallback onTap;
+  final Color? selectedBg;
 
   @override
   State<_ModeSegment> createState() => _ModeSegmentState();
@@ -1134,7 +1225,7 @@ class _ModeSegmentState extends State<_ModeSegment> {
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final bg = widget.selected
-        ? p.deepOcean
+        ? (widget.selectedBg ?? p.deepOcean)
         : (_hover && widget.enabled ? p.surfaceHover : p.surface);
     final fg = widget.selected
         ? p.onAction
@@ -1156,7 +1247,7 @@ class _ModeSegmentState extends State<_ModeSegment> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: 11.0,
               fontWeight: FontWeight.w700,
               color: fg,
             ),

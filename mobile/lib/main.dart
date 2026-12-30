@@ -1150,7 +1150,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         onTap: () => _method.invokeMethod('connect', {'fileOnly': true}),
                         child: Container(
                           key: const ValueKey('mobile-file-only-btn'),
-                          height: 44,
+                          height: 48,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: p.bg,
@@ -1242,6 +1242,37 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             ),
                           ),
                         ],
+                      ),
+                    ] else if (_state.isReady) ...[
+                      const SizedBox(height: 10),
+                      TactilePress(
+                        scale: 0.97,
+                        onTap: () => _method.invokeMethod('disconnect'),
+                        child: Container(
+                          key: const ValueKey('mobile-ready-disconnect-btn'),
+                          height: 44,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: p.danger,
+                            borderRadius: BorderRadius.circular(McastRadius.sm),
+                            border: Border.all(color: p.danger, width: 1.1),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const IconParkIcon('power', size: 16, color: Colors.white),
+                              const SizedBox(width: 6),
+                              Text(
+                                t.mobileDisconnect,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ],

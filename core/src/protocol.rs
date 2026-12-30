@@ -36,7 +36,7 @@ pub mod ctl {
     pub const STATUS: u8 = 8;
     /// Phone to PC: `[group owner flag][p2p frequency u16 BE][optional phone sta frequency u16 BE]`.
     pub const LINK: u8 = 9;
-    /// PC to phone: link accepted; media capture may stream.
+    /// PC to phone: link accepted; optional byte 1 is `0` = cast (default), `1` = file-transfer only.
     pub const GO: u8 = 10;
     /// PC to phone: rebuild the direct link with the given group-owner role.
     pub const SWITCH: u8 = 11;
@@ -47,6 +47,8 @@ pub mod ctl {
     pub const CLIP_PULL: u8 = 14;
     /// PC to phone: `[max_short_side u16 BE]` (`0` = native resolution).
     pub const RESOLUTION: u8 = 15;
+    /// PC to phone: request the phone to prompt for screen capture and start casting.
+    pub const START_CAST: u8 = 16;
 
     pub const PHONE_OWNER: u8 = 1;
     pub const PC_OWNER: u8 = 2;
@@ -108,6 +110,10 @@ pub mod ctl {
         m.push(RESOLUTION);
         m.extend_from_slice(&max_short.to_be_bytes());
         m
+    }
+
+    pub fn go(file_only: bool) -> Vec<u8> {
+        vec![GO, u8::from(file_only)]
     }
 }
 

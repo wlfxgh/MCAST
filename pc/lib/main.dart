@@ -299,8 +299,9 @@ class _PcShellPageState extends State<PcShellPage> {
     final enteringLive = next.streaming && hasValidSize && (!_wasStreaming || aspectChanged);
     final leavingLive = _wasStreaming && !next.streaming;
     final firstEnterLive = next.streaming && hasValidSize && !_wasStreaming;
-    final isFileOnly =
-        next.phase == 'connected' && !next.streaming && next.status.contains('文件传输');
+    final isFileOnly = next.phase == 'connected' &&
+        !next.streaming &&
+        (next.fileOnly || next.status.contains('文件传输'));
     final enteredFileOnly = isFileOnly && !_wasFileOnlyConnected;
 
     _wasStreaming = next.streaming;
@@ -447,6 +448,12 @@ class _PcShellPageState extends State<PcShellPage> {
     } catch (_) {}
   }
 
+  void _setFileOnly(bool on) {
+    final t = McastStrings.of(context);
+    _bridge?.setFileOnly(on);
+    _showToast(on ? t.toastModeFileOnly : t.toastModeCast);
+  }
+
   void _togglePanel(_SidePanel target) {
     setState(() => _panel = _panel == target ? _SidePanel.none : target);
     _syncWindowGeometry();
@@ -501,6 +508,8 @@ class _PcShellPageState extends State<PcShellPage> {
           onPickFiles: _pickAndSendFiles,
           onOpenFolder: _openDownloadDir,
           onCancelFile: (id) => _bridge?.cancelFile(id),
+          onSetFileOnly: _setFileOnly,
+          onRequestStartCast: () => _bridge?.requestStartCast(),
         );
       case _SidePanel.about:
         popoverChild = AboutPopover(
@@ -539,6 +548,8 @@ class _PcShellPageState extends State<PcShellPage> {
               onDismissNotice: () => _bridge?.dismissNotice(),
               onOpenSystemSettings: _openSystemSettings,
               onSetTransportMode: (m) => _bridge?.setTransportMode(m),
+              onSetFileOnly: _setFileOnly,
+              onRequestStartCast: () => _bridge?.requestStartCast(),
               onToggleHotspot: (on) => _bridge?.setHotspot(on),
               onOpenFiles: () => _togglePanel(_SidePanel.files),
               toast: _toast,

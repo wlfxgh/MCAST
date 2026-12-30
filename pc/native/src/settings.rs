@@ -26,6 +26,8 @@ pub struct Settings {
     pub resolution: u16,
     /// Transport mode (`0` = direct P2P, `1` = same LAN, `2` = self-hosted hotspot LAN).
     pub transport_mode: u8,
+    /// Prefer file-transfer-only mode on connect (skip screen-capture prompt on phone).
+    pub file_only: bool,
     /// Minimize to system tray instead of exiting when clicking the window close button.
     pub close_to_tray: bool,
     /// Appearance theme mode (`0` = system, `1` = light, `2` = dark).
@@ -42,6 +44,7 @@ impl Default for Settings {
             swap_nav_keys: false,
             resolution: 0,
             transport_mode: mode::DIRECT,
+            file_only: false,
             close_to_tray: false,
             theme_mode: 0,
             language: 0,
@@ -95,6 +98,8 @@ pub fn parse(text: &str) -> Settings {
             s.resolution = normalize_resolution(v.trim().parse::<u16>().unwrap_or(0));
         } else if key == "transport_mode" {
             s.transport_mode = normalize_transport_mode(v.trim().parse::<u8>().unwrap_or(0));
+        } else if key == "file_only" {
+            s.file_only = on;
         } else if key == "close_to_tray" {
             s.close_to_tray = on;
         } else if key == "theme_mode" {
@@ -118,6 +123,7 @@ pub fn format(s: &Settings) -> String {
     out.push_str(&format!("swap_nav_keys={}\n", s.swap_nav_keys as u8));
     out.push_str(&format!("resolution={}\n", normalize_resolution(s.resolution)));
     out.push_str(&format!("transport_mode={}\n", normalize_transport_mode(s.transport_mode)));
+    out.push_str(&format!("file_only={}\n", s.file_only as u8));
     out.push_str(&format!("close_to_tray={}\n", s.close_to_tray as u8));
     out.push_str(&format!("theme_mode={}\n", normalize_theme_mode(s.theme_mode)));
     out.push_str(&format!("language={}\n", normalize_language(s.language)));

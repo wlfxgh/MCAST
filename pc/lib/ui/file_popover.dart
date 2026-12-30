@@ -10,6 +10,8 @@ class FilePopover extends StatelessWidget {
     required this.onPickFiles,
     required this.onOpenFolder,
     required this.onCancelFile,
+    required this.onSetFileOnly,
+    required this.onRequestStartCast,
   });
 
   static const double width = 264.0;
@@ -20,6 +22,8 @@ class FilePopover extends StatelessWidget {
   final VoidCallback onPickFiles;
   final VoidCallback onOpenFolder;
   final ValueChanged<int> onCancelFile;
+  final ValueChanged<bool> onSetFileOnly;
+  final VoidCallback onRequestStartCast;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +68,49 @@ class FilePopover extends StatelessWidget {
               ],
             ),
           ),
+          if (!snapshot.streaming) ...[
+            if (!snapshot.isConnected)
+              _FileOnlyToggleCard(
+                key: const ValueKey('pc-files-file-only-toggle'),
+                label: t.fileOnlyToggleLabel,
+                enabled: snapshot.fileOnly,
+                onTap: () => onSetFileOnly(!snapshot.fileOnly),
+              )
+            else
+              Container(
+                margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+                decoration: BoxDecoration(
+                  color: p.bg,
+                  borderRadius: BorderRadius.circular(McastRadius.sm),
+                  border: Border.all(color: p.borderStrong, width: 1),
+                ),
+                child: Row(
+                  children: [
+                    Container(width: 3, height: 16, color: p.ok),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        t.fileOnlyConnectedHint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: p.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _MiniPrimaryBtn(
+                      key: const ValueKey('pc-files-start-cast'),
+                      label: t.startCastBtn,
+                      onTap: onRequestStartCast,
+                    ),
+                  ],
+                ),
+              ),
+          ],
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: Row(
@@ -368,6 +415,141 @@ class _FileActionButtonState extends State<_FileActionButton> {
           child: Text(
             widget.label,
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FileOnlyToggleCard extends StatefulWidget {
+  const _FileOnlyToggleCard({
+    super.key,
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  State<_FileOnlyToggleCard> createState() => _FileOnlyToggleCardState();
+}
+
+class _FileOnlyToggleCardState extends State<_FileOnlyToggleCard> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = McastColors.of(context);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 110),
+          margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: _hover ? p.surfaceHover : p.bg,
+            borderRadius: BorderRadius.circular(McastRadius.sm),
+            border: Border.all(color: p.borderStrong, width: 1),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                curve: Curves.easeOutCubic,
+                width: 36,
+                height: 20,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: widget.enabled ? p.deepOcean : p.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(McastRadius.sm),
+                  border: Border.all(
+                    color: widget.enabled ? p.buttonBorderStrong : p.switchTrackOffBorder,
+                    width: 1,
+                  ),
+                ),
+                child: AnimatedAlign(
+                  duration: const Duration(milliseconds: 150),
+                  curve: Curves.easeOutCubic,
+                  alignment: widget.enabled ? Alignment.centerRight : Alignment.centerLeft,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: widget.enabled ? Colors.white : p.switchKnobOff,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniPrimaryBtn extends StatefulWidget {
+  const _MiniPrimaryBtn({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_MiniPrimaryBtn> createState() => _MiniPrimaryBtnState();
+}
+
+class _MiniPrimaryBtnState extends State<_MiniPrimaryBtn> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = McastColors.of(context);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      cursor: SystemMouseCursors.click,
+      child: TactilePress(
+        scale: 0.94,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 110),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            color: _hover ? p.signalBlue : p.deepOcean,
+            borderRadius: BorderRadius.circular(McastRadius.sm),
+            border: Border.all(color: p.buttonBorderStrong, width: 1),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: p.onAction,
+            ),
           ),
         ),
       ),
