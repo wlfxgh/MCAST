@@ -622,7 +622,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "mcast-core"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "getrandom 0.2.17",
  "hmac 0.12.1",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "mcast-mobile-native"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "jni",
  "mcast-core",
@@ -643,7 +643,7 @@ dependencies = [
 
 [[package]]
 name = "mcast-pc-native"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "mcast-core",
  "windows",

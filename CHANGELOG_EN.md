@@ -4,6 +4,13 @@
 
 All notable changes to MCAST are documented in this file, loosely following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.2] - 2026-12-30
+
+### Fixed
+
+- **PC Firewall False-Positive Warning**: Replaced static registry parsing with Windows' read-only `INetFwPolicy2` COM API (no admin required) to evaluate live rules against `CurrentProfileTypes()` (Direct/Hotspot check Public; LAN checks active profiles only), eliminating warnings after MCAST is already allowed. Diagnostic summaries now also include `Firewall Active Profiles` and `Firewall Domain OK`.
+- **PC "Firewall" Button Error**: Fixed the Control Panel Allowed Apps canonical page name from `pageAllowApps` to `pageConfigureApps` so clicking the button opens the Allowed Apps page cleanly.
+
 ## [0.3.1] - 2026-12-30
 
 ### Added

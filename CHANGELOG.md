@@ -4,6 +4,13 @@
 
 本文件记录 MCAST 的重要版本变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.3.2] - 2026-12-30
+
+### 修复
+
+- **PC 防火墙放行误报**：由注册表静态扫描升级为 Windows 官方只读 COM 接口 `INetFwPolicy2`（零管理员权限）实时读取生效规则，并依据 `CurrentProfileTypes()` 仅校验当前激活的网络配置（直连与热点仅校验公用网络），解决已放行防火墙仍提示未放行的问题；诊断日志摘要同步补充 `Firewall Active Profiles` 与 `Firewall Domain OK`。
+- **PC「防火墙设置」按钮跳转报错**：修正控制面板“允许的应用”子页规范名 `pageAllowApps` 为 `pageConfigureApps`，解决点击后提示找不到文件的问题。
+
 ## [0.3.1] - 2026-12-30
 
 ### 新增
