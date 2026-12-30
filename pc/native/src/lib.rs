@@ -4,6 +4,7 @@ pub mod audio;
 pub mod ble;
 pub mod clip;
 pub mod controller;
+pub mod env_check;
 pub mod ffi;
 pub mod hotspot;
 pub mod identity;

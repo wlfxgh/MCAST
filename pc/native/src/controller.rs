@@ -43,7 +43,12 @@ use crate::audio::{self, AudioMsg};
 use crate::clip::{self, ClipMonitor};
 use crate::render::{self, FrameCallback};
 use crate::settings::{self, Settings};
-use crate::{ble, hotspot, identity, lan, link};
+use crate::{ble, env_check, hotspot, identity, lan, link};
+
+/// Notice target action codes (`>= 100` open Windows system settings).
+pub const NOTICE_OPEN_FIREWALL: u8 = 101;
+pub const NOTICE_OPEN_WIFI: u8 = 102;
+pub const NOTICE_OPEN_BLUETOOTH: u8 = 103;
 
 /// Callback invoked whenever `PcSnapshot` changes.
 pub type StateCallback = extern "C" fn(user_data: usize);
@@ -51,7 +56,7 @@ pub type StateCallback = extern "C" fn(user_data: usize);
 #[derive(Clone, Debug, Default)]
 pub struct Notice {
     pub text: String,
-    /// `0` = info only, `1` = offer PHONE_OWNER, `2` = offer PC_OWNER.
+    /// `0` = info only, `1` = offer PHONE_OWNER, `2` = offer PC_OWNER, `101..=103` = system settings.
     pub target: u8,
 }
 
@@ -84,6 +89,9 @@ pub struct PcSnapshot {
     pub link_owner: &'static str,
     pub channel_target: u8,
     pub notice: Option<Notice>,
+    pub toast_seq: u64,
+    pub toast_text: String,
+    pub toast_kind: &'static str,
     pub fps: f64,
     pub frame_p95_ms: f64,
     pub decode_ms: f64,
@@ -134,6 +142,9 @@ impl Default for PcSnapshot {
             link_owner: "",
             channel_target: 0,
             notice: None,
+            toast_seq: 0,
+            toast_text: String::new(),
+            toast_kind: "info",
             fps: 0.0,
             frame_p95_ms: 0.0,
             decode_ms: 0.0,
@@ -207,6 +218,7 @@ impl PcSnapshot {
                 "\"transportMode\":{},\"localIps\":[{}],\"peerIp\":{},",
                 "\"hotspotActive\":{},\"hotspotBusy\":{},\"hotspotSsid\":{},\"hotspotPass\":{},\"hotspotIp\":{},\"hotspotError\":{},",
                 "\"linkFreq\":{},\"phoneStaFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
+                "\"toastSeq\":{},\"toastText\":{},\"toastKind\":{},",
                 "\"fps\":{:.1},\"frameP95Ms\":{:.1},\"decodeMs\":{:.2},\"mbps\":{:.2},\"rttMs\":{:.1},\"lat50Ms\":{:.1},\"lat95Ms\":{:.1},",
                 "\"loss\":{:.1},\"nacks\":{},\"dropped\":{},\"fecRecovered\":{},",
                 "\"audioLost\":{},\"audioRecovered\":{},",
@@ -240,6 +252,9 @@ impl PcSnapshot {
             json_escape(self.link_owner),
             self.channel_target,
             notice,
+            self.toast_seq,
+            json_escape(&self.toast_text),
+            json_escape(self.toast_kind),
             self.fps,
             self.frame_p95_ms,
             self.decode_ms,
@@ -284,6 +299,8 @@ struct Shared {
     session: Option<Arc<Session>>,
     switch_req: Option<u8>,
     notice_dismissed_at: Option<Instant>,
+    env_notice_dismissed_mode: Option<u8>,
+    env_notice_active: bool,
     clip_last: Option<String>,
     id_pub: Vec<u8>,
     frame_hook: FrameHook,
@@ -334,6 +351,8 @@ impl PcController {
             session: None,
             switch_req: None,
             notice_dismissed_at: None,
+            env_notice_dismissed_mode: None,
+            env_notice_active: false,
             clip_last: None,
             id_pub: Vec::new(),
             frame_hook: FrameHook::default(),
@@ -560,6 +579,8 @@ impl PcController {
             let diff = st.snap.transport_mode != val;
             st.snap.transport_mode = val;
             st.snap.notice = None;
+            st.env_notice_dismissed_mode = None;
+            st.env_notice_active = false;
             st.snap.channel_target = 0;
             settings::save(&Settings {
                 options: st.snap.options,
@@ -599,6 +620,10 @@ impl PcController {
 
     pub fn dismiss_notice(&self) {
         let mut st = self.state.lock().unwrap();
+        if st.snap.notice.as_ref().is_some_and(|n| n.target >= 100) {
+            st.env_notice_dismissed_mode = Some(st.snap.transport_mode);
+        }
+        st.env_notice_active = false;
         st.snap.notice = None;
         st.notice_dismissed_at = Some(Instant::now());
         st.notify();
@@ -850,14 +875,142 @@ impl ActiveLink {
     }
 }
 
+fn push_toast(st: &mut Shared, kind: &'static str, text: impl Into<String>) {
+    st.snap.toast_seq = st.snap.toast_seq.wrapping_add(1);
+    st.snap.toast_kind = kind;
+    st.snap.toast_text = text.into();
+}
+
+fn evaluate_env_notice(state: &State, transport_mode: u8, use_ble: bool, emit_toast: bool) {
+    let check = env_check::check_env();
+    let mut st = state.lock().unwrap();
+    if st.snap.transport_mode != transport_mode {
+        return;
+    }
+    let no_local_ips = st.snap.local_ips.is_empty();
+    let fw = check.firewall;
+
+    let issue: Option<(Notice, &'static str, &'static str)> = if transport_mode == mode::DIRECT
+        && check.wifi == env_check::WifiState::Off
+    {
+        Some((
+            Notice {
+                text: "电脑 Wi-Fi 未开启，无法使用直接连接。".into(),
+                target: NOTICE_OPEN_WIFI,
+            },
+            "error",
+            "电脑 Wi-Fi 未开启，请先开启无线网络",
+        ))
+    } else if transport_mode == mode::DIRECT && check.wifi == env_check::WifiState::NoAdapter {
+        Some((
+            Notice {
+                text: "未检测到无线网卡，直接连接不可用，请改用同网连接。".into(),
+                target: 0,
+            },
+            "warn",
+            "未检测到无线网卡，请改用同网连接",
+        ))
+    } else if !fw.public_ok && !fw.private_ok {
+        Some((
+            Notice {
+                text: "Windows 防火墙尚未放行 MCAST（专用/公用网络），可能导致连接或握手超时。".into(),
+                target: NOTICE_OPEN_FIREWALL,
+            },
+            "warn",
+            "Windows 防火墙尚未放行 MCAST，请点击上方按钮检查",
+        ))
+    } else if !fw.public_ok && (transport_mode == mode::DIRECT || transport_mode == mode::HOTSPOT) {
+        Some((
+            Notice {
+                text: "Windows 防火墙尚未放行 MCAST 公用网络，直连与热点可能握手超时。".into(),
+                target: NOTICE_OPEN_FIREWALL,
+            },
+            "warn",
+            "Windows 防火墙尚未放行 MCAST 公用网络",
+        ))
+    } else if !fw.private_ok && transport_mode == mode::LAN {
+        Some((
+            Notice {
+                text: "Windows 防火墙尚未放行 MCAST 专用网络，同网连接可能被拦截。".into(),
+                target: NOTICE_OPEN_FIREWALL,
+            },
+            "warn",
+            "Windows 防火墙尚未放行 MCAST 专用网络",
+        ))
+    } else if transport_mode == mode::LAN && no_local_ips {
+        Some((
+            Notice {
+                text: "未检测到可用局域网地址，请确认电脑已接入 Wi-Fi 或网线。".into(),
+                target: NOTICE_OPEN_WIFI,
+            },
+            "warn",
+            "未检测到可用局域网地址，请检查网络连接",
+        ))
+    } else {
+        None
+    };
+
+    let mut changed = false;
+    match issue {
+        Some((notice, toast_kind, toast_msg)) => {
+            if st.env_notice_dismissed_mode != Some(transport_mode)
+                && (st.snap.notice.is_none() || st.env_notice_active)
+            {
+                let text_changed = st
+                    .snap
+                    .notice
+                    .as_ref()
+                    .is_none_or(|n| n.text != notice.text || n.target != notice.target);
+                if text_changed {
+                    st.snap.notice = Some(notice);
+                    st.env_notice_active = true;
+                    changed = true;
+                }
+            }
+            if emit_toast {
+                push_toast(&mut st, toast_kind, toast_msg);
+                changed = true;
+            }
+        }
+        None => {
+            if st.env_notice_active {
+                let prev_target = st.snap.notice.as_ref().map(|n| n.target).unwrap_or(0);
+                st.snap.notice = None;
+                st.env_notice_active = false;
+                st.env_notice_dismissed_mode = None;
+                let msg = if prev_target == NOTICE_OPEN_FIREWALL {
+                    "Windows 防火墙已放行 MCAST"
+                } else {
+                    "电脑网络环境已就绪"
+                };
+                push_toast(&mut st, "ok", msg);
+                changed = true;
+            }
+            if emit_toast && transport_mode == mode::DIRECT && use_ble && !check.ble_on {
+                push_toast(&mut st, "warn", "电脑蓝牙未开启，直连将使用较慢的回退发现");
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        st.notify();
+    }
+}
+
 fn apply_hotspot_info(state: &State, info: &hotspot::HotspotInfo) {
     let mut st = state.lock().unwrap();
+    let was_active = st.snap.hotspot_active;
     st.snap.hotspot_active = info.active;
     st.snap.hotspot_busy = false;
     st.snap.hotspot_ssid = info.ssid.clone();
     st.snap.hotspot_pass = info.pass.clone();
     st.snap.hotspot_ip = info.ip.clone();
     st.snap.hotspot_error = info.error.clone();
+    if !was_active && info.active {
+        push_toast(&mut st, "ok", "电脑热点已开启");
+    } else if !info.error.is_empty() {
+        push_toast(&mut st, "error", info.error.clone());
+    }
     st.notify();
 }
 
@@ -926,23 +1079,34 @@ fn connect(
     let mut scanner = if use_ble && ble::available() { ble::Scanner::start().ok() } else { None };
     let mut fallback: Option<link::Advertiser> = None;
     let mut idle = Instant::now();
+    let mut last_env_check = Instant::now();
     update_status(state, "scanning", "等待手机连接\n请在手机上打开 MCAST", None);
     while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
+        if last_env_check.elapsed() >= Duration::from_secs(3) {
+            last_env_check = Instant::now();
+            evaluate_env_notice(state, mode::DIRECT, use_ble, false);
+        }
         let Some(s) = &scanner else {
             let mut adv = match fallback.take() {
                 Some(a) => a,
                 None => link::Advertiser::start(None)?,
             };
             while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
+                if last_env_check.elapsed() >= Duration::from_secs(3) {
+                    last_env_check = Instant::now();
+                    evaluate_env_notice(state, mode::DIRECT, use_ble, false);
+                }
                 match adv.accept(stop, Some(cancel), Duration::from_millis(200))? {
                     Some(l) => return Ok(Some(l)),
                     None => {
                         if let Some(err) = adv.last_error.take() {
                             let mut st = state.lock().unwrap();
+                            st.env_notice_active = false;
                             st.snap.notice = Some(Notice {
                                 text: format!("直连建链失败（{err}），正在重试；也可改用同网或热点连接。"),
                                 target: 0,
                             });
+                            push_toast(&mut st, "warn", format!("直连建链失败（{err}），正在重试"));
                             st.notify();
                         }
                     }
@@ -959,10 +1123,12 @@ fn connect(
             }
             if let Some(err) = f.last_error.take() {
                 let mut st = state.lock().unwrap();
+                st.env_notice_active = false;
                 st.snap.notice = Some(Notice {
                     text: format!("直连建链失败（{err}），正在重试；也可改用同网或热点连接。"),
                     target: 0,
                 });
+                push_toast(&mut st, "warn", format!("直连建链失败（{err}），正在重试"));
                 st.notify();
             }
         }
@@ -985,10 +1151,12 @@ fn connect(
             }
             if let Some(err) = adv.last_error.take() {
                 let mut st = state.lock().unwrap();
+                st.env_notice_active = false;
                 st.snap.notice = Some(Notice {
                     text: format!("直连建链失败（{err}），正在重试；也可改用同网或热点连接。"),
                     target: 0,
                 });
+                push_toast(&mut st, "warn", format!("直连建链失败（{err}），正在重试"));
                 st.notify();
             }
         }
@@ -1022,6 +1190,7 @@ fn connect_lan(
     refresh_local_ips(state, transport_mode, hotspot_mgr);
     update_status(state, "scanning", prompt, None);
     let mut last_refresh = Instant::now();
+    let mut last_env_check = Instant::now();
     let mut last_bind_try = Instant::now() - Duration::from_secs(5);
     while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
         process_hotspot_req(state, hotspot_mgr, hotspot_req);
@@ -1033,6 +1202,10 @@ fn connect_lan(
                 }
             }
             refresh_local_ips(state, transport_mode, hotspot_mgr);
+        }
+        if last_env_check.elapsed() >= Duration::from_secs(3) {
+            last_env_check = Instant::now();
+            evaluate_env_notice(state, transport_mode, false, false);
         }
         if listener.is_none() && last_bind_try.elapsed() >= Duration::from_secs(2) {
             last_bind_try = Instant::now();
@@ -1179,6 +1352,8 @@ fn session_worker(
                 lan_listener = None;
             }
             refresh_local_ips(&state, cur_mode, &hotspot_mgr);
+            let use_ble = state.lock().unwrap().snap.options & opt::BLUETOOTH != 0;
+            evaluate_env_notice(&state, cur_mode, use_ble, true);
         }
 
         let trusted = identity::peers(&id.public);
@@ -1266,6 +1441,7 @@ fn session_worker(
         let mut session_pair_id: Option<PairId> = None;
         let mut bad_secs: u32 = 0;
         let mut handshake_timeout = false;
+        let close_reason: String;
 
         loop {
             if stop.load(Ordering::Relaxed) || mode_cancel.load(Ordering::Relaxed) {
@@ -1380,6 +1556,7 @@ fn session_worker(
                     identity::add_peer(&id.public, pair_id, &pub_key);
                     let mut st = state.lock().unwrap();
                     st.refresh_peers();
+                    push_toast(&mut st, "ok", "设备配对成功");
                     st.notify();
                 }
                 Event::Ready { pair_id, .. } => {
@@ -1547,6 +1724,7 @@ fn session_worker(
                     if reason == "握手超时" && !state.lock().unwrap().snap.streaming {
                         handshake_timeout = true;
                     }
+                    close_reason = reason;
                     break;
                 }
                 _ => {}
@@ -1565,14 +1743,33 @@ fn session_worker(
             st.snap.link_owner = "";
             st.snap.pairing_code.clear();
             st.snap.channel_target = 0;
+            st.env_notice_active = false;
             st.snap.notice = if handshake_timeout {
                 Some(Notice {
                     text: "加密握手超时，请在 Windows 防火墙中允许 MCAST 访问专用和公用网络。".into(),
-                    target: 0,
+                    target: NOTICE_OPEN_FIREWALL,
                 })
             } else {
                 None
             };
+            match close_reason.as_str() {
+                "握手超时" if handshake_timeout => {
+                    push_toast(&mut st, "error", "加密握手超时，请检查 Windows 防火墙公用网络放行");
+                }
+                "配对码错误" => {
+                    push_toast(&mut st, "error", "配对码错误，请重新连接并核对 6 位配对码");
+                }
+                "配对码已过期" => {
+                    push_toast(&mut st, "warn", "配对码已过期，请重新连接");
+                }
+                "连接超时" => {
+                    push_toast(&mut st, "warn", "手机连接已超时断开");
+                }
+                "身份验证失败" => {
+                    push_toast(&mut st, "error", "设备身份验证失败，可清除配对后重试");
+                }
+                _ => {}
+            }
             st.switch_req = None;
             st.snap.fps = 0.0;
             st.snap.frame_p95_ms = 0.0;
