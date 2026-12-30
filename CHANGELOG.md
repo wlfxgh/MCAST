@@ -1,5 +1,7 @@
 # 更新日志
 
+简体中文 | [English](CHANGELOG_EN.md)
+
 本文件记录 MCAST 的重要版本变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
 ## [0.3.0] - 2026-12-29
