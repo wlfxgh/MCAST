@@ -1,0 +1,10 @@
+# Exclude installer, build, and generated files from GitHub language statistics.
+installer/** linguist-detectable=false
+**/CMakeLists.txt linguist-detectable=false
+**/*.cmake linguist-detectable=false
+pc/windows/runner/Runner.rc linguist-detectable=false
+pc/windows/flutter/generated_* linguist-generated=true
+
+# Collapse lockfiles in GitHub diffs.
+Cargo.lock linguist-generated=true
+**/pubspec.lock linguist-generated=true
