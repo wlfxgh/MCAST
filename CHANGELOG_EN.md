@@ -4,6 +4,12 @@
 
 All notable changes to MCAST are documented in this file, loosely following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.3] - 2026-12-30
+
+### Changed
+
+- **PC Default File Transfer Directory**: Changed the default incoming file directory from `Downloads\MCAST` to `Documents\MCAST-TRANS`, resolved dynamically via `SHGetKnownFolderPath(FOLDERID_Documents)` to respect redirected Windows Documents folders; exported log ZIP archives remain in `Downloads`.
+
 ## [0.3.2] - 2026-12-30
 
 ### Fixed

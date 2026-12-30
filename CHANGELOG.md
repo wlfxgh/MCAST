@@ -4,6 +4,12 @@
 
 本文件记录 MCAST 的重要版本变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.3.3] - 2026-12-30
+
+### 调整
+
+- **PC 端文件传输默认保存目录**：由系统「下载\MCAST」调整为 Windows「文档\MCAST-TRANS」，通过 `SHGetKnownFolderPath(FOLDERID_Documents)` 动态解析系统文档目录（自动兼容用户重定向的文档文件夹位置）；日志导出 ZIP 仍保持在「下载」目录。
+
 ## [0.3.2] - 2026-12-30
 
 ### 修复
