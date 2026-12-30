@@ -934,8 +934,18 @@ fn connect(
                 None => link::Advertiser::start(None)?,
             };
             while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
-                if let Some(l) = adv.accept(stop, Some(cancel), Duration::from_millis(200))? {
-                    return Ok(Some(l));
+                match adv.accept(stop, Some(cancel), Duration::from_millis(200))? {
+                    Some(l) => return Ok(Some(l)),
+                    None => {
+                        if let Some(err) = adv.last_error.take() {
+                            let mut st = state.lock().unwrap();
+                            st.snap.notice = Some(Notice {
+                                text: format!("直连建链失败（{err}），正在重试；也可改用同网或热点连接。"),
+                                target: 0,
+                            });
+                            st.notify();
+                        }
+                    }
                 }
             }
             break;
@@ -946,6 +956,14 @@ fn connect(
         if let Some(f) = &mut fallback {
             if let Some(l) = f.accept(stop, Some(cancel), Duration::ZERO)? {
                 return Ok(Some(l));
+            }
+            if let Some(err) = f.last_error.take() {
+                let mut st = state.lock().unwrap();
+                st.snap.notice = Some(Notice {
+                    text: format!("直连建链失败（{err}），正在重试；也可改用同网或热点连接。"),
+                    target: 0,
+                });
+                st.notify();
             }
         }
         let found = match s.poll(100, selector, trusted, epoch) {
@@ -964,6 +982,14 @@ fn connect(
         while !stop.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) && t.elapsed() < Duration::from_secs(45) {
             if let Some(l) = adv.accept(stop, Some(cancel), Duration::from_millis(200))? {
                 return Ok(Some(l));
+            }
+            if let Some(err) = adv.last_error.take() {
+                let mut st = state.lock().unwrap();
+                st.snap.notice = Some(Notice {
+                    text: format!("直连建链失败（{err}），正在重试；也可改用同网或热点连接。"),
+                    target: 0,
+                });
+                st.notify();
             }
         }
         drop(adv);
@@ -1239,6 +1265,7 @@ fn session_worker(
         let mut switch_to: Option<(u8, Instant)> = None;
         let mut session_pair_id: Option<PairId> = None;
         let mut bad_secs: u32 = 0;
+        let mut handshake_timeout = false;
 
         loop {
             if stop.load(Ordering::Relaxed) || mode_cancel.load(Ordering::Relaxed) {
@@ -1516,7 +1543,12 @@ fn session_worker(
                     st.snap.transfers.truncate(12);
                     st.notify();
                 }
-                Event::Closed(_) => break,
+                Event::Closed(reason) => {
+                    if reason == "握手超时" && !state.lock().unwrap().snap.streaming {
+                        handshake_timeout = true;
+                    }
+                    break;
+                }
                 _ => {}
             }
         }
@@ -1533,7 +1565,14 @@ fn session_worker(
             st.snap.link_owner = "";
             st.snap.pairing_code.clear();
             st.snap.channel_target = 0;
-            st.snap.notice = None;
+            st.snap.notice = if handshake_timeout {
+                Some(Notice {
+                    text: "加密握手超时，请在 Windows 防火墙中允许 MCAST 访问专用和公用网络。".into(),
+                    target: 0,
+                })
+            } else {
+                None
+            };
             st.switch_req = None;
             st.snap.fps = 0.0;
             st.snap.frame_p95_ms = 0.0;
