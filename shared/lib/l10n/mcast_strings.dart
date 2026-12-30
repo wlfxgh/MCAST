@@ -62,6 +62,20 @@ class McastStrings {
   String get cancel => en ? 'Cancel' : '取消';
   String get confirm => en ? 'Confirm' : '确认';
   String get releases => en ? 'Releases' : '前往发布页';
+  String get checkUpdate => en ? 'Check for Updates' : '检查更新';
+  String get checkingUpdate => en ? 'Checking...' : '正在检查...';
+  String upToDate(String ver) => en ? 'Up to date (v$ver)' : '已是最新版本 (v$ver)';
+  String updateAvailable(String tag) =>
+      en ? 'Update available: $tag' : '发现新版本 $tag';
+  String downloadUpdate(String tag) => en ? 'Download $tag' : '前往下载 $tag';
+  String get updateCheckFailed =>
+      en ? 'Update check failed. Check network.' : '检查更新失败，请检查网络后重试';
+  String get exportLogs => en ? 'Export Recent Logs' : '打包最近日志';
+  String get exportingLogs => en ? 'Exporting logs...' : '正在打包日志...';
+  String logsExported(String name) => en ? 'Exported: $name' : '已打包：$name';
+  String get logsExportFailed => en ? 'Failed to export logs' : '打包日志失败';
+  String get logsFeedbackHint =>
+      en ? 'Attach the log zip when reporting issues' : '打包后可在发布页反馈并附上日志包';
   String get minimize => en ? 'Minimize' : '最小化';
   String get hideToTray => en ? 'Minimize to Tray' : '收起到托盘';
   String get exitApp => en ? 'Exit' : '退出';
