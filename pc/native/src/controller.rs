@@ -12,6 +12,7 @@ use mcast_core::{CLIP_MAX, Command, Config, Event, FileUpdate, Frame, PORT, Pair
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Com::*;
+use windows::Win32::UI::Shell::{FOLDERID_Documents, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 
 struct HiResTimer;
 
@@ -37,6 +38,22 @@ fn downloads_dir() -> PathBuf {
         return PathBuf::from(profile).join("Downloads").join("MCAST");
     }
     identity::data_dir().join("Downloads")
+}
+
+fn transfer_dir() -> PathBuf {
+    if let Ok(pw) = unsafe { SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None) } {
+        let s = unsafe { pw.to_string() }.unwrap_or_default();
+        unsafe {
+            CoTaskMemFree(Some(pw.0 as _));
+        }
+        if !s.trim().is_empty() {
+            return PathBuf::from(s).join("MCAST-TRANS");
+        }
+    }
+    if let Some(profile) = std::env::var_os("USERPROFILE") {
+        return PathBuf::from(profile).join("Documents").join("MCAST-TRANS");
+    }
+    identity::data_dir().join("MCAST-TRANS")
 }
 
 use crate::audio::{self, AudioMsg};
@@ -162,7 +179,7 @@ impl Default for PcSnapshot {
             audio_recovered: 0,
             pair_id_short: String::new(),
             paired_peers: Vec::new(),
-            download_dir: downloads_dir().to_string_lossy().into_owned(),
+            download_dir: transfer_dir().to_string_lossy().into_owned(),
             transfers: Vec::new(),
         }
     }
@@ -1445,7 +1462,7 @@ fn session_worker(
             peer: SocketAddr::new(link.remote(), PORT),
             identity: id.public.clone(),
             trusted,
-            file_recv_dir: Some(downloads_dir()),
+            file_recv_dir: Some(transfer_dir()),
         };
         let session = match Session::start(cfg) {
             Ok(s) => Arc::new(s),
