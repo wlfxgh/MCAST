@@ -40,7 +40,7 @@ $shortcut.Save()
 $regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MCAST'
 New-Item -Path $regKey -Force | Out-Null
 Set-ItemProperty -Path $regKey -Name 'DisplayName' -Value 'MCAST'
-Set-ItemProperty -Path $regKey -Name 'DisplayVersion' -Value '0.3.0'
+Set-ItemProperty -Path $regKey -Name 'DisplayVersion' -Value '0.3.1'
 Set-ItemProperty -Path $regKey -Name 'Publisher' -Value 'MCAST'
 Set-ItemProperty -Path $regKey -Name 'InstallLocation' -Value $installDir
 Set-ItemProperty -Path $regKey -Name 'DisplayIcon' -Value $exePath

@@ -4,6 +4,26 @@
 
 All notable changes to MCAST are documented in this file, loosely following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.1] - 2026-12-30
+
+### Added
+
+- **Standalone File Transfer Mode (No Screen Casting)**: Added a **File Transfer Only** option on Android to skip screen capture prompts and audio/accessibility warnings when only transferring files, with one-tap upgrade to **Start Casting**; PC automatically opens the file transfer popover upon entering file-only mode.
+- **PC Toolbar 90° Rotate Left/Right & Auto-Landscape**: Added left/right 90° rotation buttons (`0° / 90° / 180° / 270°` including upside-down) with proportional window resizing, exact four-quadrant inverse touch mapping, and inverted scroll at 180°. Rotating the phone to landscape/portrait while casting resets manual rotation and resizes the PC window automatically.
+- **Bilingual i18n (`中文 / English / Auto`) & English Docs**: Live persistent language switching across both clients, covering UI, dialogs, toasts, Win32 tray menu, and Android notifications/permission prompts. Added [README_EN.md](README_EN.md) and [CHANGELOG_EN.md](CHANGELOG_EN.md) with cross-links.
+- **PC Proactive Environment Checks & Lightweight Toasts**: Automatically inspects Windows Firewall Private/Public rules (read-only, non-admin registry scan), Wi-Fi/BLE radio state, and LAN addresses with one-click shortcuts to Windows Firewall / Network / Bluetooth settings. Added non-blocking auto-dismissing PC toasts laid out to avoid overlapping the mode bar or IP card.
+- **Android Full Permission Toasts & Settings Guidance**: Clear toast prompts for Nearby Devices, Bluetooth, Location, Notifications, Audio, Accessibility, screen-capture denials, and unpair actions, including permanent-denial detection opening App Settings.
+- **Check for Updates & Export Recent Logs in About**: Added **Check for Updates** (GitHub Releases API with redirect fallback and numeric SemVer comparison) and **Export Recent Logs**; PC writes 512 KB rolling logs and exports a sanitized pure-Rust PKZIP revealed in Explorer, while Android exports summary, rolling logs, and own-PID `logcat` to `Download/MCAST/` and opens the system share sheet (never logging keys, pairing codes, clipboard text, or hotspot passwords).
+
+### Fixed
+
+- Fixed Wi-Fi Direct pairing failures where devices discovered the PC but failed link negotiation (e.g., Realme UI / ColorOS Android 16 with Windows 11): PC lowers GO Intent from `15` to `14`, advertises WPS PushButton, handles WinRT `DeviceInformationCustomPairing`, auto-clears stale pairings, and falls back to `FromIdAsync`; Android supports dual-role phone-as-GO links, retries `BUSY` connects, adds `p2p*` interface fallback, shows failure reasons on `IDLE`, and fixes audio permission requests accidentally triggering connect.
+- Fixed Android 14–16 failing to rebuild capture dimensions on rotation by registering `DisplayListener` across all API levels with `maximumWindowMetrics` and a 1 s rotation fallback check.
+
+### Changed
+
+- Removed test code, boilerplate Flutter READMEs, and benchmark environment hooks from the repository, and added test/artifact ignore rules to `.gitignore`.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

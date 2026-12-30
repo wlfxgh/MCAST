@@ -1,6 +1,6 @@
 name: mcast_shared
 description: Shared theme, Lucide SVG widgets, protocol models and state snapshots for MCAST.
-version: 0.3.0
+version: 0.3.1
 publish_to: none
 
 environment:
