@@ -32,6 +32,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
+import android.widget.Toast
 import org.json.JSONObject
 import java.io.File
 import java.net.Inet4Address
@@ -64,6 +65,23 @@ class CastService : Service() {
         @Volatile var hotspotError = ""
         @Volatile var listener: (() -> Unit)? = null
         private val main = Handler(Looper.getMainLooper())
+        private var lastToast: Toast? = null
+
+        fun toast(c: Context, msg: String, long: Boolean = false) {
+            val appCtx = c.applicationContext
+            main.post {
+                try {
+                    lastToast?.cancel()
+                    val t = Toast.makeText(
+                        appCtx,
+                        msg,
+                        if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+                    )
+                    lastToast = t
+                    t.show()
+                } catch (_: Throwable) {}
+            }
+        }
 
         fun set(s: Int, text: String) {
             state = s
@@ -119,6 +137,8 @@ class CastService : Service() {
     @Volatile private var maxShortSide = 0
     private var switchTo = 0
     private var currentPairId: ByteArray? = null
+    private var foundDirectPcName: String? = null
+    private var lastDirectError: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -172,6 +192,12 @@ class CastService : Service() {
                         }
                     }
                     set(CASTING, "正在投屏")
+                    val missing = mutableListOf<String>()
+                    if (!hasAudio) missing.add("未授予系统声音权限")
+                    if (ControlService.instance == null) missing.add("未开启无障碍操控")
+                    if (missing.isNotEmpty()) {
+                        toast(this, "${missing.joinToString("、")}，部分功能将受限", long = true)
+                    }
                 }
                 return START_NOT_STICKY
             }
@@ -232,7 +258,16 @@ class CastService : Service() {
                     { stopping },
                     { msg -> if (!stopping) set(LINKING, msg) },
                 )
-            } ?: throw IllegalStateException(if (stopping) "已断开" else "没有找到电脑")
+            } ?: run {
+                val msg = when {
+                    stopping -> "已断开"
+                    mode == 0 && foundDirectPcName != null ->
+                        "已发现 $foundDirectPcName，但直连配对失败（${lastDirectError ?: "请重试或改用同网/热点连接"}）"
+                    !lastDirectError.isNullOrBlank() -> lastDirectError!!
+                    else -> "没有找到电脑"
+                }
+                throw IllegalStateException(msg)
+            }
             var local = initial[0]
             var peer = initial[1]
             Clip.open(this)
@@ -508,6 +543,13 @@ class CastService : Service() {
         }
         stopping = false
         set(IDLE, why)
+        if (why.isNotBlank() && why != "已断开" && why != "未连接" && why != "投屏已结束") {
+            if (why == "握手超时") {
+                toast(this, "加密握手超时，请检查电脑防火墙是否允许 MCAST 访问公用网络", long = true)
+            } else {
+                toast(this, why, long = true)
+            }
+        }
         if (hotspotActive) {
             startForeground(1, note("本地热点已开启：$hotspotSsid"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             return
@@ -620,6 +662,14 @@ class CastService : Service() {
     }
 
     private fun connect(): Array<String>? {
+        foundDirectPcName = null
+        lastDirectError = null
+        val wm = getSystemService(WifiManager::class.java)
+        if (wm != null && !wm.isWifiEnabled) {
+            lastDirectError = "请先开启手机 Wi-Fi 后再直连"
+            toast(this, lastDirectError!!, long = true)
+            return null
+        }
         openDirect()
         ble = Ble.start(this, Identity.lastPairId(this))
         return try {
@@ -669,12 +719,26 @@ class CastService : Service() {
     }
 
     private fun addr(name: String?): String? {
-        if (name == null) return null
-        val n = NetworkInterface.getByName(name) ?: return null
-        for (a in Collections.list(n.inetAddresses)) {
-            if (a is Inet4Address && !a.isLinkLocalAddress) return a.hostAddress
+        if (name != null) {
+            val n = try { NetworkInterface.getByName(name) } catch (_: Throwable) { null }
+            if (n != null) {
+                for (a in Collections.list(n.inetAddresses)) {
+                    if (a is Inet4Address && !a.isLinkLocalAddress) return a.hostAddress
+                }
+            }
         }
-        return null
+        return try {
+            val ifaces = NetworkInterface.getNetworkInterfaces() ?: return null
+            for (n in Collections.list(ifaces)) {
+                if (!n.isUp || !n.name.startsWith("p2p", ignoreCase = true)) continue
+                for (a in Collections.list(n.inetAddresses)) {
+                    if (a is Inet4Address && !a.isLinkLocalAddress) return a.hostAddress
+                }
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun tagged(d: WifiP2pDevice, kind: Char, token: ByteArray?): Boolean {
@@ -720,6 +784,12 @@ class CastService : Service() {
         return other
     }
 
+    private fun p2pErrorText(reason: Int): String = when (reason) {
+        WifiP2pManager.BUSY -> "系统无线直连繁忙"
+        WifiP2pManager.P2P_UNSUPPORTED -> "当前设备不支持无线直连"
+        else -> "无线直连扫描失败，请确认 Wi-Fi 与定位服务已开启"
+    }
+
     private fun connectDirect(): Array<String>? {
         val w = wifi ?: return null
         val c = ch ?: return null
@@ -729,6 +799,8 @@ class CastService : Service() {
             val social = attempt == 0
             val r = act { if (social) w.discoverPeersOnSocialChannels(c, it) else w.discoverPeers(c, it) }
             if (r != -1) {
+                lastDirectError = p2pErrorText(r)
+                Log.w("mcast", "discover failed attempt=$attempt social=$social reason=$r")
                 Thread.sleep(1000)
                 continue
             }
@@ -739,39 +811,60 @@ class CastService : Service() {
                 if (target == null) Thread.sleep(150)
             }
             if (target == null) continue
-            join(target)?.let { return it }
+            foundDirectPcName = target.deviceName.ifBlank { target.deviceAddress }
+            join(target, attempt)?.let { return it }
         }
         return null
     }
 
-    private fun join(target: WifiP2pDevice): Array<String>? {
+    private fun join(target: WifiP2pDevice, attempt: Int = 0): Array<String>? {
         val w = wifi ?: return null
         val c = ch ?: return null
-        set(LINKING, "正在连接 ${target.deviceName}")
+        val pcName = target.deviceName.ifBlank { target.deviceAddress }
+        set(LINKING, "正在连接 $pcName")
         val cfg = WifiP2pConfig().apply {
             deviceAddress = target.deviceAddress
-            groupOwnerIntent = 1
+            groupOwnerIntent = if (attempt < 2) 0 else WifiP2pConfig.GROUP_OWNER_INTENT_AUTO
             wps.setup = WpsInfo.PBC
         }
-        val r = act { w.connect(c, cfg, it) }
+        var r = act { w.connect(c, cfg, it) }
+        if (r == WifiP2pManager.BUSY && !stopping) {
+            try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
+            Thread.sleep(1000)
+            r = act { w.connect(c, cfg, it) }
+        }
         if (r != -1) {
+            lastDirectError = when (r) {
+                WifiP2pManager.BUSY -> "系统无线直连繁忙"
+                WifiP2pManager.P2P_UNSUPPORTED -> "当前设备不支持无线直连"
+                else -> "发起直连配对失败（错误码 $r）"
+            }
+            Log.w("mcast", "connect failed attempt=$attempt reason=$r target=$pcName")
             Thread.sleep(1000)
             return null
         }
         val until = System.currentTimeMillis() + 35000
         var seenInvited = false
         var invitedAt = 0L
+        var groupFormedAt = 0L
         while (!stopping && System.currentTimeMillis() < until) {
             val g = group()
             val i = info()
             val goAddr = i?.groupOwnerAddress?.hostAddress
-            if (g != null && i != null && i.groupFormed && !i.isGroupOwner && goAddr != null) {
+            if (g != null && i != null && i.groupFormed) {
+                if (groupFormedAt == 0L) groupFormedAt = System.currentTimeMillis()
                 val a = addr(g.`interface`)
-                if (a != null) {
+                if (!i.isGroupOwner && goAddr != null && a != null) {
                     pcAddress = target.deviceAddress
                     freq = g.frequency
                     owner = false
                     return arrayOf(a, goAddr)
+                }
+                if (i.isGroupOwner && a != null && (g.clientList.isNotEmpty() || System.currentTimeMillis() - groupFormedAt >= 1500)) {
+                    pcAddress = target.deviceAddress
+                    freq = g.frequency
+                    owner = true
+                    return arrayOf(a, "0.0.0.0")
                 }
             }
             for (d in peers()) {
@@ -782,13 +875,25 @@ class CastService : Service() {
                         invitedAt = System.currentTimeMillis()
                     }
                 }
-                if (seenInvited && (d.status == WifiP2pDevice.FAILED || (d.status == WifiP2pDevice.AVAILABLE && System.currentTimeMillis() - invitedAt > 3000))) {
+                if (g == null && seenInvited && d.status == WifiP2pDevice.FAILED) {
+                    lastDirectError = "系统协商或配对失败"
+                    Log.w("mcast", "p2p peer status FAILED target=$pcName")
+                    try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
+                    Thread.sleep(600)
+                    return null
+                }
+                if (g == null && seenInvited && d.status == WifiP2pDevice.AVAILABLE && System.currentTimeMillis() - invitedAt > 8000) {
+                    lastDirectError = "配对邀请超时或被拒绝"
+                    Log.w("mcast", "p2p invite reverted to AVAILABLE target=$pcName")
                     try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
                     Thread.sleep(600)
                     return null
                 }
             }
             Thread.sleep(200)
+        }
+        if (!stopping) {
+            lastDirectError = if (groupFormedAt != 0L) "已建组但未获取到直连 IP" else "直连配对超时"
         }
         try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
         if (group() != null) act { w.removeGroup(c, it) }
@@ -937,6 +1042,7 @@ class CastService : Service() {
         val c = ch ?: return
         val w = wifi
         if (w != null) {
+            try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
             try { act { w.stopPeerDiscovery(c, it) } } catch (_: Throwable) {}
             try { if (group() != null) act { w.removeGroup(c, it) } } catch (_: Throwable) {}
         }

@@ -756,7 +756,11 @@ class _MobileHomePageState extends State<MobileHomePage> {
         ),
 
         // Bottom live status / telemetry overlay docked cleanly above the divider
-        if (!_state.isIdle || _state.stats.isNotEmpty)
+        if (!_state.isIdle ||
+            (_state.status.isNotEmpty &&
+                _state.status != '未连接' &&
+                _state.status != '已断开') ||
+            _state.stats.isNotEmpty)
           Positioned(
             left: 26,
             right: 20,
@@ -765,39 +769,63 @@ class _MobileHomePageState extends State<MobileHomePage> {
               duration: const Duration(milliseconds: 200),
               child: Container(
                 key: ValueKey('${_state.state}-${_state.status}'),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 decoration: BoxDecoration(
                   color: p.surface,
                   borderRadius: BorderRadius.circular(McastRadius.sm),
                   border: Border.all(color: p.borderStrong, width: 1),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!_state.isIdle)
-                      Text(
-                        _state.status,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: p.ink,
-                        ),
-                      ),
-                    if (_state.stats.isNotEmpty) ...[
-                      if (!_state.isIdle) const SizedBox(height: 5),
-                      Text(
-                        _state.stats,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: p.textSecondary,
-                          fontFamily: 'monospace',
-                          height: 1.35,
+                clipBehavior: Clip.antiAlias,
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_state.isIdle &&
+                          _state.status.isNotEmpty &&
+                          _state.status != '未连接' &&
+                          _state.status != '已断开')
+                        Container(width: 3.5, color: p.danger),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!_state.isIdle ||
+                                  (_state.status.isNotEmpty &&
+                                      _state.status != '未连接' &&
+                                      _state.status != '已断开'))
+                                Text(
+                                  _state.status,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.ink,
+                                  ),
+                                ),
+                              if (_state.stats.isNotEmpty) ...[
+                                if (!_state.isIdle ||
+                                    (_state.status.isNotEmpty &&
+                                        _state.status != '未连接' &&
+                                        _state.status != '已断开'))
+                                  const SizedBox(height: 5),
+                                Text(
+                                  _state.stats,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.textSecondary,
+                                    fontFamily: 'monospace',
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
