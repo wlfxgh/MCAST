@@ -15,36 +15,12 @@ class InfoPopover extends StatelessWidget {
   final McastSnapshot snapshot;
   final VoidCallback onClose;
 
-  String _phaseLabel(String phase) {
-    switch (phase) {
-      case 'streaming':
-        return '正在投屏';
-      case 'connected':
-        return '已连接';
-      case 'probing':
-        return '检测链路';
-      case 'pairing':
-        return '等待配对';
-      case 'handshaking':
-        return '加密握手';
-      case 'linking':
-        return '正在直连';
-      case 'switching':
-        return '切换信道';
-      case 'scanning':
-        return '等待连接';
-      case 'error':
-        return '连接异常';
-      default:
-        return '就绪';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     final s = snapshot;
-    final chText = s.linkFreq > 0 ? '${s.channelLabel} · ${s.linkFreq} MHz' : '—';
+    final chText = s.linkFreq > 0 ? '${t.channelLabel(s)} · ${s.linkFreq} MHz' : '—';
     final resText = (s.videoW > 0 && s.videoH > 0) ? '${s.videoW}×${s.videoH}' : '—';
     final fpsText = s.streaming ? '${s.fps.toStringAsFixed(1)} fps' : '—';
     final frameP95Text = s.streaming ? '${s.frameP95Ms.toStringAsFixed(1)} ms' : '—';
@@ -57,7 +33,7 @@ class InfoPopover extends StatelessWidget {
     final lossText = s.streaming ? '${s.loss.toStringAsFixed(1)}%' : '—';
     final gpuText = s.gpuName.isNotEmpty
         ? s.gpuName.replaceFirst('NVIDIA GeForce ', '').trim()
-        : '初始化中';
+        : t.gpuInit;
 
     return Container(
       width: width,
@@ -82,7 +58,7 @@ class InfoPopover extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  '连接信息',
+                  t.infoTitle,
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -101,61 +77,61 @@ class InfoPopover extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const _GroupTitle('链路状态'),
-                  _InfoRow(label: '当前状态', value: _phaseLabel(s.phase)),
+                  _GroupTitle(t.grpLink),
+                  _InfoRow(label: t.lblPhase, value: t.phaseLabel(s.phase)),
                   _InfoRow(
-                    label: '连接方式',
-                    value: McastTransportMode.fullLabel(s.transportMode),
+                    label: t.lblMode,
+                    value: t.transportModeLabel(s.transportMode),
                   ),
                   _InfoRow(
-                    label: '本机地址',
+                    label: t.lblLocalIp,
                     value: s.hotspotActive && s.hotspotIp.isNotEmpty
                         ? s.hotspotIp
                         : (s.localIps.isNotEmpty ? s.localIps.first : '—'),
                     mono: s.hotspotIp.isNotEmpty || s.localIps.isNotEmpty,
                   ),
                   _InfoRow(
-                    label: '手机地址',
+                    label: t.lblPeerIp,
                     value: s.peerIp.isNotEmpty ? s.peerIp : '—',
                     mono: s.peerIp.isNotEmpty,
                   ),
                   if (s.hotspotActive && s.hotspotSsid.isNotEmpty)
-                    _InfoRow(label: '热点名称', value: s.hotspotSsid, mono: true),
+                    _InfoRow(label: t.hotspotName, value: s.hotspotSsid, mono: true),
                   _InfoRow(
-                    label: '配对 ID',
-                    value: s.pairIdShort.isNotEmpty ? s.pairIdShort : '未配对',
+                    label: t.lblPairId,
+                    value: s.pairIdShort.isNotEmpty ? s.pairIdShort : t.unpaired,
                     mono: s.pairIdShort.isNotEmpty,
                   ),
-                  _InfoRow(label: '无线信道', value: chText, mono: s.linkFreq > 0),
-                  _InfoRow(label: '手机 Wi-Fi', value: s.phoneStaLabel, mono: s.phoneStaFreq > 0),
-                  _InfoRow(label: '并发模式', value: s.linkTopologyLabel),
-                  _InfoRow(label: '组主角色', value: s.ownerLabel),
+                  _InfoRow(label: t.lblChannel, value: chText, mono: s.linkFreq > 0),
+                  _InfoRow(label: t.lblPhoneWifi, value: t.phoneStaLabel(s), mono: s.phoneStaFreq > 0),
+                  _InfoRow(label: t.lblTopology, value: t.linkTopologyLabel(s)),
+                  _InfoRow(label: t.lblOwner, value: t.ownerLabel(s)),
                   const SizedBox(height: 12),
-                  const _GroupTitle('实时传输'),
-                  _InfoRow(label: '分辨率', value: resText, mono: s.videoW > 0),
-                  _InfoRow(label: '帧率', value: fpsText, mono: s.streaming),
-                  _InfoRow(label: '帧间隔 P95', value: frameP95Text, mono: s.streaming),
-                  _InfoRow(label: '硬解耗时', value: decodeText, mono: s.streaming),
-                  _InfoRow(label: '实时带宽', value: mbpsText, mono: s.streaming),
-                  _InfoRow(label: '往返延迟', value: rttText, mono: s.streaming || s.rttMs > 0),
-                  _InfoRow(label: '端到端 P50/P95', value: latText, mono: s.streaming || s.lat50Ms > 0),
-                  _InfoRow(label: '丢包率', value: lossText, mono: s.streaming),
+                  _GroupTitle(t.grpLive),
+                  _InfoRow(label: t.lblRes, value: resText, mono: s.videoW > 0),
+                  _InfoRow(label: t.lblFps, value: fpsText, mono: s.streaming),
+                  _InfoRow(label: t.lblFrameP95, value: frameP95Text, mono: s.streaming),
+                  _InfoRow(label: t.lblDecode, value: decodeText, mono: s.streaming),
+                  _InfoRow(label: t.lblBandwidth, value: mbpsText, mono: s.streaming),
+                  _InfoRow(label: t.lblRtt, value: rttText, mono: s.streaming || s.rttMs > 0),
+                  _InfoRow(label: t.lblE2e, value: latText, mono: s.streaming || s.lat50Ms > 0),
+                  _InfoRow(label: t.lblLoss, value: lossText, mono: s.streaming),
                   const SizedBox(height: 12),
-                  const _GroupTitle('纠错与音频'),
+                  _GroupTitle(t.grpFecAudio),
                   _InfoRow(
-                    label: 'NACK / 丢帧 / FEC',
+                    label: t.lblNackDropFec,
                     value: '${s.nacks} / ${s.dropped} / ${s.fecRecovered}',
                     mono: true,
                   ),
                   _InfoRow(
-                    label: '音频丢包 / 恢复',
+                    label: t.lblAudioStats,
                     value: '${s.audioLost} / ${s.audioRecovered}',
                     mono: true,
                   ),
                   const SizedBox(height: 12),
-                  const _GroupTitle('设备与硬件'),
-                  _InfoRow(label: '硬解显卡', value: gpuText, mono: true),
-                  _InfoRow(label: '已配对设备', value: '${s.pairedPeers.length} 台'),
+                  _GroupTitle(t.grpHw),
+                  _InfoRow(label: t.lblGpu, value: gpuText, mono: true),
+                  _InfoRow(label: t.lblPairedCount, value: t.pairedCountValue(s.pairedPeers.length)),
                 ],
               ),
             ),

@@ -42,6 +42,7 @@ struct McastPluginState {
   bool hidden_in_tray = false;
   bool force_close = false;
   bool tray_added = false;
+  bool is_english = false;
   HICON tray_icon = nullptr;
   UINT taskbar_created_msg = 0;
 
@@ -140,9 +141,11 @@ void ShowTrayMenu(McastPluginState* st) {
   if (!st || !st->hwnd) return;
   HMENU menu = CreatePopupMenu();
   if (!menu) return;
-  AppendMenuW(menu, MF_STRING, kTrayCmdShow, L"\u663E\u793A\u4E3B\u7A97\u53E3");
+  AppendMenuW(menu, MF_STRING, kTrayCmdShow,
+              st->is_english ? L"Show Window" : L"\u663E\u793A\u4E3B\u7A97\u53E3");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(menu, MF_STRING, kTrayCmdExit, L"\u9000\u51FA MCAST");
+  AppendMenuW(menu, MF_STRING, kTrayCmdExit,
+              st->is_english ? L"Exit MCAST" : L"\u9000\u51FA MCAST");
 
   POINT pt{};
   GetCursorPos(&pt);
@@ -498,6 +501,12 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
 
         if (method == "setCloseToTray" && args) {
           raw->close_to_tray = GetBool(*args, "on", false);
+          result->Success();
+          return;
+        }
+
+        if (method == "setLanguage" && args) {
+          raw->is_english = GetBool(*args, "en", false);
           result->Success();
           return;
         }

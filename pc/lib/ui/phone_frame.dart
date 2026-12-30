@@ -151,6 +151,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     final s = widget.snapshot;
     final stateColor = _stateColor(p);
     final showChips = s.isConnected || s.streaming;
@@ -205,7 +206,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                     child: showChips
                         ? _TelemetryTicker(
                             chips: [
-                              if (s.channelLabel.isNotEmpty) _TopChip(s.channelLabel),
+                              if (t.channelLabel(s).isNotEmpty) _TopChip(t.channelLabel(s)),
                               if (s.streaming) ...[
                                 _TopChip('${s.mbps.toStringAsFixed(1)} Mbps'),
                                 _TopChip('${s.fps.round()} fps · ${s.rttMs.toStringAsFixed(0)} ms'),
@@ -215,14 +216,14 @@ class _PhoneFrameState extends State<PhoneFrame> {
                         : const SizedBox.shrink(),
                   ),
                   _CaptionButton(
-                    tooltip: '最小化',
+                    tooltip: t.minimize,
                     hoverBg: p.surfaceHover,
                     hoverBorder: p.borderStrong,
                     onTap: widget.onMinimize,
                     child: Container(width: 10, height: 1.5, color: p.ink),
                   ),
                   _CaptionButton(
-                    tooltip: s.closeToTray ? '收起到托盘' : '退出',
+                    tooltip: s.closeToTray ? t.hideToTray : t.exitApp,
                     hoverBg: p.danger,
                     hoverBorder: p.danger,
                     onTap: widget.onClose,
@@ -350,7 +351,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                       child: widget.toast != null
                           ? _PcToastBanner(
                               key: ValueKey('toast-${widget.toast!.id}'),
-                              text: widget.toast!.text,
+                              text: t.localizeNativeText(widget.toast!.text),
                               kind: widget.toast!.kind,
                               alignTop: !s.streaming,
                             )
@@ -374,7 +375,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                 Expanded(
                   child: _NavKeyButton(
                     icon: s.swapNavKeys ? 'application-menu' : 'return',
-                    tooltip: s.swapNavKeys ? '多任务' : '返回',
+                    tooltip: s.swapNavKeys ? t.recents : t.back,
                     enabled: s.controlEnabled,
                     onTap: s.swapNavKeys ? widget.onRecents : widget.onBack,
                   ),
@@ -383,7 +384,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                 Expanded(
                   child: _NavKeyButton(
                     icon: 'home',
-                    tooltip: '主页',
+                    tooltip: t.home,
                     enabled: s.controlEnabled,
                     onTap: widget.onHome,
                   ),
@@ -392,7 +393,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                 Expanded(
                   child: _NavKeyButton(
                     icon: s.swapNavKeys ? 'return' : 'application-menu',
-                    tooltip: s.swapNavKeys ? '返回' : '多任务',
+                    tooltip: s.swapNavKeys ? t.back : t.recents,
                     enabled: s.controlEnabled,
                     onTap: s.swapNavKeys ? widget.onBack : widget.onRecents,
                   ),
@@ -736,25 +737,26 @@ class _NoticeStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     final isPhoneTarget =
         notice.target == McastCtl.phoneOwner || notice.target == McastCtl.phoneOwner5g;
     final (String? settingsPage, String? settingsLabel) = switch (notice.target) {
-      McastNoticeAction.openFirewall => ('firewall', '防火墙设置'),
-      McastNoticeAction.openWifi => ('wifi', '网络设置'),
-      McastNoticeAction.openBluetooth => ('bluetooth', '蓝牙设置'),
+      McastNoticeAction.openFirewall => ('firewall', t.noticeOpenFirewall),
+      McastNoticeAction.openWifi => ('wifi', t.noticeOpenWifi),
+      McastNoticeAction.openBluetooth => ('bluetooth', t.noticeOpenBluetooth),
       _ => (null, null),
     };
     final acceptLabel = settingsLabel ??
         (isPhoneTarget
-            ? '切换'
+            ? t.noticeSwitch
             : notice.target == McastCtl.pcOwner
-                ? '切回'
+                ? t.noticeSwitchBack
                 : null);
     final dismissLabel = isPhoneTarget
-        ? '忽略'
+        ? t.noticeIgnore
         : notice.target == McastCtl.pcOwner
-            ? '保持'
-            : '知道了';
+            ? t.noticeKeep
+            : t.noticeGotIt;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
@@ -769,7 +771,7 @@ class _NoticeStrip extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              notice.text.replaceAll('\n', ' '),
+              t.localizeNativeText(notice.text).replaceAll('\n', ' '),
               style: TextStyle(fontSize: 11, color: p.ink, height: 1.3),
             ),
           ),
@@ -853,22 +855,12 @@ class _IdleOverlay extends StatelessWidget {
     return p == 'scanning' || p == 'linking' || p == 'probing' || p == 'switching';
   }
 
-  String _headline() {
-    if (snapshot.isPairing) return '配对码';
-    if (snapshot.phase == 'switching') return '切换信道';
-    if (snapshot.phase == 'probing') return '检测链路';
-    if (snapshot.phase == 'handshaking') return '加密握手';
-    if (snapshot.phase == 'linking') return '正在连接';
-    if (snapshot.phase == 'connected') return '已连接';
-    if (snapshot.phase == 'error') return '连接异常';
-    return '等待连接';
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     final pigment = _accentPigment(p);
-    final headline = _headline();
+    final headline = t.frameHeadline(snapshot);
     final canSwitchMode = !snapshot.isPairing && !snapshot.streaming && !snapshot.isConnected;
     final showLan = snapshot.transportMode == McastTransportMode.lan && !snapshot.isPairing;
     final showHotspot = snapshot.transportMode == McastTransportMode.hotspot && !snapshot.isPairing;
@@ -993,7 +985,7 @@ class _IdleOverlay extends StatelessWidget {
                                   ConstrainedBox(
                                     constraints: const BoxConstraints(maxWidth: 300),
                                     child: Text(
-                                      snapshot.status.replaceAll('\n', ' '),
+                                      t.localizeNativeText(snapshot.status).replaceAll('\n', ' '),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -1046,6 +1038,7 @@ class _TransportModeBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     return Container(
       width: 234,
       height: 28,
@@ -1062,7 +1055,7 @@ class _TransportModeBar extends StatelessWidget {
             Expanded(
               child: _ModeSegment(
                 key: ValueKey('pc-mode-${McastTransportMode.items[i].value}'),
-                label: McastTransportMode.items[i].shortLabel,
+                label: t.transportModeLabel(McastTransportMode.items[i].value),
                 selected: selected == McastTransportMode.items[i].value,
                 enabled: enabled,
                 onTap: () => onSelect(McastTransportMode.items[i].value),
@@ -1142,9 +1135,10 @@ class _LanAddressStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     if (ips.isEmpty) {
       return Text(
-        '未检测到局域网 IP',
+        t.noLanIp,
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
@@ -1159,7 +1153,7 @@ class _LanAddressStrip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '本机地址（点击复制）',
+            t.localIpCopyHint,
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
@@ -1174,7 +1168,7 @@ class _LanAddressStrip extends StatelessWidget {
                 .take(3)
                 .map((ip) => _CopyChip(
                       text: ip,
-                      onCopied: () => onCopied?.call('已复制本机地址 $ip'),
+                      onCopied: () => onCopied?.call(t.copiedLocalIp(ip)),
                     ))
                 .toList(),
           ),
@@ -1198,6 +1192,7 @@ class _HotspotPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     final active = snapshot.hotspotActive;
     final busy = snapshot.hotspotBusy;
 
@@ -1210,30 +1205,30 @@ class _HotspotPanel extends StatelessWidget {
           if (active) ...[
             if (snapshot.hotspotSsid.isNotEmpty)
               _CopyRow(
-                label: '热点名称',
+                label: t.hotspotName,
                 value: snapshot.hotspotSsid,
-                onCopied: () => onCopied?.call('已复制热点名称'),
+                onCopied: () => onCopied?.call(t.copiedLabel(t.hotspotName)),
               ),
             if (snapshot.hotspotPass.isNotEmpty) ...[
               const SizedBox(height: 4),
               _CopyRow(
-                label: '热点密码',
+                label: t.hotspotPassword,
                 value: snapshot.hotspotPass,
-                onCopied: () => onCopied?.call('已复制热点密码'),
+                onCopied: () => onCopied?.call(t.copiedLabel(t.hotspotPassword)),
               ),
             ],
             if (snapshot.hotspotIp.isNotEmpty) ...[
               const SizedBox(height: 4),
               _CopyRow(
-                label: '热点 IP',
+                label: t.hotspotIp,
                 value: snapshot.hotspotIp,
-                onCopied: () => onCopied?.call('已复制热点 IP'),
+                onCopied: () => onCopied?.call(t.copiedLabel(t.hotspotIp)),
               ),
             ],
             const SizedBox(height: 8),
             _HotspotActionButton(
               key: const ValueKey('pc-hotspot-stop'),
-              label: busy ? '正在关闭...' : '关闭热点',
+              label: busy ? t.hotspotStopping : t.hotspotStop,
               danger: true,
               enabled: !busy,
               onTap: () => onToggle(false),
@@ -1241,14 +1236,14 @@ class _HotspotPanel extends StatelessWidget {
           ] else ...[
             _HotspotActionButton(
               key: const ValueKey('pc-hotspot-start'),
-              label: busy ? '正在开启...' : '开启电脑热点',
+              label: busy ? t.hotspotStarting : t.hotspotStart,
               danger: false,
               enabled: !busy,
               onTap: () => onToggle(true),
             ),
             const SizedBox(height: 6),
             Text(
-              '也可让电脑连接手机热点',
+              t.hotspotJoinPhoneHint,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
@@ -1264,7 +1259,7 @@ class _HotspotPanel extends StatelessWidget {
                     .take(2)
                     .map((ip) => _CopyChip(
                           text: ip,
-                          onCopied: () => onCopied?.call('已复制本机地址 $ip'),
+                          onCopied: () => onCopied?.call(t.copiedLocalIp(ip)),
                         ))
                     .toList(),
               ),
@@ -1272,7 +1267,7 @@ class _HotspotPanel extends StatelessWidget {
             if (snapshot.hotspotError.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(
-                snapshot.hotspotError,
+                t.localizeNativeText(snapshot.hotspotError),
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

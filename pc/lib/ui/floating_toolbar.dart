@@ -41,6 +41,7 @@ class FloatingToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     final audioOn = snapshot.audioEnabled;
     final pinned = snapshot.alwaysOnTop;
 
@@ -64,21 +65,21 @@ class FloatingToolbar extends StatelessWidget {
                 children: [
                   _ToolButton(
                     icon: audioOn ? 'volume-notice' : 'volume-mute',
-                    tooltip: audioOn ? '静音' : '声音',
+                    tooltip: audioOn ? t.tbMute : t.tbAudio,
                     activeColor: audioOn ? p.deepOcean : null,
                     onTap: onToggleAudio,
                   ),
                   const SizedBox(height: 6),
                   _ToolButton(
                     icon: 'clipboard',
-                    tooltip: '剪贴板',
+                    tooltip: t.tbClip,
                     enabled: snapshot.clipboardEnabled,
                     onTap: onPullClipboard,
                   ),
                   const SizedBox(height: 6),
                   _ToolButton(
                     icon: 'file-transfer',
-                    tooltip: '传文件',
+                    tooltip: t.tbFiles,
                     activeColor: filesOpen
                         ? p.deepOcean
                         : (snapshot.hasActiveTransfer ? p.ok : null),
@@ -87,28 +88,28 @@ class FloatingToolbar extends StatelessWidget {
                   const SizedBox(height: 6),
                   _ToolButton(
                     icon: 'pushpin',
-                    tooltip: pinned ? '解顶' : '置顶',
+                    tooltip: pinned ? t.tbUnpin : t.tbPin,
                     activeColor: pinned ? p.actionFill : null,
                     onTap: onTogglePin,
                   ),
                   const _ToolDivider(),
                   _ToolButton(
                     icon: 'info',
-                    tooltip: '信息',
+                    tooltip: t.tbInfo,
                     activeColor: infoOpen ? p.deepOcean : null,
                     onTap: onToggleInfo,
                   ),
                   const SizedBox(height: 6),
                   _ToolButton(
                     icon: 'setting-two',
-                    tooltip: '设置',
+                    tooltip: t.tbSetup,
                     activeColor: settingsOpen ? p.deepOcean : null,
                     onTap: onToggleSettings,
                   ),
                   const SizedBox(height: 6),
                   _ToolButton(
                     icon: 'about',
-                    tooltip: '关于',
+                    tooltip: t.tbAbout,
                     activeColor: aboutOpen ? p.deepOcean : null,
                     onTap: onToggleAbout,
                   ),
@@ -124,7 +125,7 @@ class FloatingToolbar extends StatelessWidget {
             ),
             child: _ToolButton(
               icon: 'power',
-              tooltip: '断开',
+              tooltip: t.tbStop,
               dangerHover: true,
               btnHeight: 34,
               preferAbove: true,

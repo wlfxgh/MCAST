@@ -27,31 +27,81 @@ class McastPcApp extends StatefulWidget {
   State<McastPcApp> createState() => _McastPcAppState();
 }
 
-class _McastPcAppState extends State<McastPcApp> {
+class _McastPcAppState extends State<McastPcApp> with WidgetsBindingObserver {
   ThemeMode _themeMode = ThemeMode.system;
+  int _language = McastLanguage.system;
+  bool? _lastTrayEn;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (_language == McastLanguage.system) {
+      setState(() {});
+    }
+  }
 
   void _setThemeMode(ThemeMode next) {
     if (_themeMode == next) return;
     setState(() => _themeMode = next);
   }
 
+  void _setLanguage(int next) {
+    final norm = McastLanguage.normalize(next);
+    if (_language == norm) return;
+    setState(() => _language = norm);
+  }
+
+  void _syncTrayLanguage(bool isEnglish) {
+    if (_lastTrayEn == isEnglish) return;
+    _lastTrayEn = isEnglish;
+    const MethodChannel('mcast/pc_window')
+        .invokeMethod('setLanguage', {'en': isEnglish}).catchError((_) {});
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'MCAST',
-      debugShowCheckedModeBanner: false,
-      theme: mcastTheme().copyWith(scaffoldBackgroundColor: Colors.transparent),
-      darkTheme: mcastDarkTheme().copyWith(scaffoldBackgroundColor: Colors.transparent),
-      themeMode: _themeMode,
-      home: PcShellPage(onThemeModeChanged: _setThemeMode),
+    final isEnglish = McastLanguage.resolveIsEnglish(
+      _language,
+      WidgetsBinding.instance.platformDispatcher.locale,
+    );
+    _syncTrayLanguage(isEnglish);
+    return McastL10n(
+      isEnglish: isEnglish,
+      child: MaterialApp(
+        title: 'MCAST',
+        debugShowCheckedModeBanner: false,
+        theme: mcastTheme().copyWith(scaffoldBackgroundColor: Colors.transparent),
+        darkTheme: mcastDarkTheme().copyWith(scaffoldBackgroundColor: Colors.transparent),
+        themeMode: _themeMode,
+        home: PcShellPage(
+          onThemeModeChanged: _setThemeMode,
+          onLanguageChanged: _setLanguage,
+        ),
+      ),
     );
   }
 }
 
 class PcShellPage extends StatefulWidget {
-  const PcShellPage({super.key, this.onThemeModeChanged});
+  const PcShellPage({
+    super.key,
+    this.onThemeModeChanged,
+    this.onLanguageChanged,
+  });
 
   final ValueChanged<ThemeMode>? onThemeModeChanged;
+  final ValueChanged<int>? onLanguageChanged;
 
   @override
   State<PcShellPage> createState() => _PcShellPageState();
@@ -100,16 +150,17 @@ class _PcShellPageState extends State<PcShellPage> {
   Future<void> _openSystemSettings(String page) async {
     try {
       await _winChannel.invokeMethod('openSystemSettings', {'page': page});
-      _showToast('正在打开 Windows 系统设置');
+      if (mounted) _showToast(McastStrings.of(context).toastOpeningSettings);
     } catch (_) {}
   }
 
   void _pullClipboardWithToast() {
+    final t = McastStrings.of(context);
     if (_snap.isConnected || _snap.streaming) {
       _bridge?.pullClipboard();
-      _showToast('已请求同步手机剪贴板');
+      _showToast(t.toastClipRequested);
     } else {
-      _showToast('请先连接手机后再同步剪贴板', kind: 'warn');
+      _showToast(t.toastConnectFirstClip, kind: 'warn');
     }
   }
 
@@ -141,7 +192,7 @@ class _PcShellPageState extends State<PcShellPage> {
 
   Future<void> _pickAndSendFiles() async {
     if (!(_snap.isConnected || _snap.streaming)) {
-      _showToast('请先连接手机后再发送文件', kind: 'warn');
+      _showToast(McastStrings.of(context).toastConnectFirstFile, kind: 'warn');
       return;
     }
     try {
@@ -188,6 +239,7 @@ class _PcShellPageState extends State<PcShellPage> {
 
       _snap = bridge.snapshot();
       widget.onThemeModeChanged?.call(McastThemeMode.toFlutterThemeMode(_snap.themeMode));
+      widget.onLanguageChanged?.call(_snap.language);
       _sub = bridge.stream.listen(_onSnapshot);
       bridge.start();
       await _applyPin(_snap.alwaysOnTop);
@@ -201,6 +253,7 @@ class _PcShellPageState extends State<PcShellPage> {
     final prevPin = _snap.alwaysOnTop;
     final prevCloseToTray = _snap.closeToTray;
     final prevThemeMode = _snap.themeMode;
+    final prevLanguage = _snap.language;
     final hasValidSize = next.videoW > 0 && next.videoH > 0;
     final aspectChanged = _wasStreaming &&
         hasValidSize &&
@@ -223,13 +276,17 @@ class _PcShellPageState extends State<PcShellPage> {
     if (next.themeMode != prevThemeMode) {
       widget.onThemeModeChanged?.call(McastThemeMode.toFlutterThemeMode(next.themeMode));
     }
+    if (next.language != prevLanguage) {
+      widget.onLanguageChanged?.call(next.language);
+    }
     if (_hiddenInTray && (next.isPairing || next.streaming || next.phase == 'connected')) {
       _winChannel.invokeMethod('showFromTray');
     }
     if (next.toastSeq > _lastNativeToastSeq && next.toastText.isNotEmpty) {
       _lastNativeToastSeq = next.toastSeq;
       if (!_hiddenInTray) {
-        _showToast(next.toastText, kind: next.toastKind);
+        final t = McastStrings.of(context);
+        _showToast(t.localizeNativeText(next.toastText), kind: next.toastKind);
       }
     }
     if (enteringLive) {
@@ -375,13 +432,14 @@ class _PcShellPageState extends State<PcShellPage> {
           onToggleSwapNavKeys: () => _bridge?.setSwapNavKeys(!_snap.swapNavKeys),
           onSetCloseToTray: (on) => _bridge?.setCloseToTray(on),
           onSetThemeMode: (m) => _bridge?.setThemeMode(m),
+          onSetLanguage: (l) => _bridge?.setLanguage(l),
           onSetResolution: (r) => _bridge?.setResolution(r),
           onSetTransportMode: (m) => _bridge?.setTransportMode(m),
           onPullClipboard: _pullClipboardWithToast,
           onSwitchChannel: (m) => _bridge?.switchChannel(m),
           onUnpairPeer: (pid) {
             _bridge?.unpairPeer(pid);
-            _showToast('已移除配对设备');
+            _showToast(McastStrings.of(context).toastPeerRemoved);
           },
         );
       case _SidePanel.files:
@@ -449,7 +507,8 @@ class _PcShellPageState extends State<PcShellPage> {
               onTogglePin: () {
                 final next = !_snap.alwaysOnTop;
                 _bridge?.setAlwaysOnTop(next);
-                _showToast(next ? '窗口已置顶' : '已取消窗口置顶');
+                final t = McastStrings.of(context);
+                _showToast(next ? t.toastPinned : t.toastUnpinned);
               },
               onToggleInfo: () => _togglePanel(_SidePanel.info),
               onToggleSettings: () => _togglePanel(_SidePanel.settings),

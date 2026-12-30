@@ -74,6 +74,7 @@ pub struct PcSnapshot {
     pub swap_nav_keys: bool,
     pub close_to_tray: bool,
     pub theme_mode: u8,
+    pub language: u8,
     pub resolution: u16,
     pub transport_mode: u8,
     pub local_ips: Vec<String>,
@@ -127,6 +128,7 @@ impl Default for PcSnapshot {
             swap_nav_keys: s.swap_nav_keys,
             close_to_tray: s.close_to_tray,
             theme_mode: s.theme_mode,
+            language: s.language,
             resolution: s.resolution,
             transport_mode: s.transport_mode,
             local_ips: Vec::new(),
@@ -214,7 +216,7 @@ impl PcSnapshot {
                 "{{",
                 "\"phase\":{},\"status\":{},\"pairingCode\":{},\"gpuName\":{},",
                 "\"streaming\":{},\"videoW\":{},\"videoH\":{},",
-                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"closeToTray\":{},\"themeMode\":{},\"resolution\":{},",
+                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"closeToTray\":{},\"themeMode\":{},\"language\":{},\"resolution\":{},",
                 "\"transportMode\":{},\"localIps\":[{}],\"peerIp\":{},",
                 "\"hotspotActive\":{},\"hotspotBusy\":{},\"hotspotSsid\":{},\"hotspotPass\":{},\"hotspotIp\":{},\"hotspotError\":{},",
                 "\"linkFreq\":{},\"phoneStaFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
@@ -237,6 +239,7 @@ impl PcSnapshot {
             self.swap_nav_keys,
             self.close_to_tray,
             self.theme_mode,
+            self.language,
             self.resolution,
             self.transport_mode,
             local_ips.join(","),
@@ -471,18 +474,23 @@ impl PcController {
         self.send_cmd(Command::Options(opts));
     }
 
+    fn save_settings(snap: &PcSnapshot) {
+        settings::save(&Settings {
+            options: snap.options,
+            always_on_top: snap.always_on_top,
+            swap_nav_keys: snap.swap_nav_keys,
+            resolution: snap.resolution,
+            transport_mode: snap.transport_mode,
+            close_to_tray: snap.close_to_tray,
+            theme_mode: snap.theme_mode,
+            language: snap.language,
+        });
+    }
+
     fn apply_options_locked(&self, st: &mut Shared, opts: u32) {
         let prev = st.snap.options;
         st.snap.options = opts;
-        settings::save(&Settings {
-            options: opts,
-            always_on_top: st.snap.always_on_top,
-            swap_nav_keys: st.snap.swap_nav_keys,
-            resolution: st.snap.resolution,
-            transport_mode: st.snap.transport_mode,
-            close_to_tray: st.snap.close_to_tray,
-            theme_mode: st.snap.theme_mode,
-        });
+        Self::save_settings(&st.snap);
         if (prev ^ opts) & opt::AUDIO != 0 {
             let _ = self.audio_tx.send(AudioMsg::Enable(opts & opt::AUDIO != 0));
         }
@@ -495,45 +503,21 @@ impl PcController {
     pub fn set_always_on_top(&self, on: bool) {
         let mut st = self.state.lock().unwrap();
         st.snap.always_on_top = on;
-        settings::save(&Settings {
-            options: st.snap.options,
-            always_on_top: on,
-            swap_nav_keys: st.snap.swap_nav_keys,
-            resolution: st.snap.resolution,
-            transport_mode: st.snap.transport_mode,
-            close_to_tray: st.snap.close_to_tray,
-            theme_mode: st.snap.theme_mode,
-        });
+        Self::save_settings(&st.snap);
         st.notify();
     }
 
     pub fn set_swap_nav_keys(&self, on: bool) {
         let mut st = self.state.lock().unwrap();
         st.snap.swap_nav_keys = on;
-        settings::save(&Settings {
-            options: st.snap.options,
-            always_on_top: st.snap.always_on_top,
-            swap_nav_keys: on,
-            resolution: st.snap.resolution,
-            transport_mode: st.snap.transport_mode,
-            close_to_tray: st.snap.close_to_tray,
-            theme_mode: st.snap.theme_mode,
-        });
+        Self::save_settings(&st.snap);
         st.notify();
     }
 
     pub fn set_close_to_tray(&self, on: bool) {
         let mut st = self.state.lock().unwrap();
         st.snap.close_to_tray = on;
-        settings::save(&Settings {
-            options: st.snap.options,
-            always_on_top: st.snap.always_on_top,
-            swap_nav_keys: st.snap.swap_nav_keys,
-            resolution: st.snap.resolution,
-            transport_mode: st.snap.transport_mode,
-            close_to_tray: on,
-            theme_mode: st.snap.theme_mode,
-        });
+        Self::save_settings(&st.snap);
         st.notify();
     }
 
@@ -541,15 +525,15 @@ impl PcController {
         let val = settings::normalize_theme_mode(next_mode);
         let mut st = self.state.lock().unwrap();
         st.snap.theme_mode = val;
-        settings::save(&Settings {
-            options: st.snap.options,
-            always_on_top: st.snap.always_on_top,
-            swap_nav_keys: st.snap.swap_nav_keys,
-            resolution: st.snap.resolution,
-            transport_mode: st.snap.transport_mode,
-            close_to_tray: st.snap.close_to_tray,
-            theme_mode: val,
-        });
+        Self::save_settings(&st.snap);
+        st.notify();
+    }
+
+    pub fn set_language(&self, next_lang: u8) {
+        let val = settings::normalize_language(next_lang);
+        let mut st = self.state.lock().unwrap();
+        st.snap.language = val;
+        Self::save_settings(&st.snap);
         st.notify();
     }
 
@@ -558,15 +542,7 @@ impl PcController {
         {
             let mut st = self.state.lock().unwrap();
             st.snap.resolution = val;
-            settings::save(&Settings {
-                options: st.snap.options,
-                always_on_top: st.snap.always_on_top,
-                swap_nav_keys: st.snap.swap_nav_keys,
-                resolution: val,
-                transport_mode: st.snap.transport_mode,
-                close_to_tray: st.snap.close_to_tray,
-                theme_mode: st.snap.theme_mode,
-            });
+            Self::save_settings(&st.snap);
             st.notify();
         }
         self.send_cmd(Command::Control(ctl::resolution(val)));
@@ -582,15 +558,7 @@ impl PcController {
             st.env_notice_dismissed_mode = None;
             st.env_notice_active = false;
             st.snap.channel_target = 0;
-            settings::save(&Settings {
-                options: st.snap.options,
-                always_on_top: st.snap.always_on_top,
-                swap_nav_keys: st.snap.swap_nav_keys,
-                resolution: st.snap.resolution,
-                transport_mode: val,
-                close_to_tray: st.snap.close_to_tray,
-                theme_mode: st.snap.theme_mode,
-            });
+            Self::save_settings(&st.snap);
             st.notify();
             diff
         };

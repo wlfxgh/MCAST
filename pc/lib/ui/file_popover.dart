@@ -24,6 +24,7 @@ class FilePopover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     final canSend = snapshot.isConnected || snapshot.streaming;
     final transfers = snapshot.transfers;
 
@@ -50,7 +51,7 @@ class FilePopover extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  '文件传输',
+                  t.filesTitle,
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -69,7 +70,7 @@ class FilePopover extends StatelessWidget {
               children: [
                 Expanded(
                   child: _FileActionButton(
-                    label: '选择文件',
+                    label: t.pickFile,
                     primary: true,
                     enabled: canSend,
                     onTap: onPickFiles,
@@ -78,7 +79,7 @@ class FilePopover extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: _FileActionButton(
-                    label: '打开目录',
+                    label: t.openFolder,
                     primary: false,
                     enabled: snapshot.downloadDir.isNotEmpty,
                     onTap: onOpenFolder,
@@ -96,7 +97,7 @@ class FilePopover extends StatelessWidget {
               border: Border.all(color: p.border, width: 1),
             ),
             child: Text(
-              '可直接拖入文件到投屏窗口发送',
+              t.dragDropHint,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11,
@@ -111,7 +112,7 @@ class FilePopover extends StatelessWidget {
             child: transfers.isEmpty
                 ? Center(
                     child: Text(
-                      '暂无传输记录',
+                      t.noTransfers,
                       style: TextStyle(
                         fontSize: 12,
                         color: p.textMuted,
@@ -151,6 +152,7 @@ class _TransferItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     final accent = _accent(p);
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
@@ -171,7 +173,7 @@ class _TransferItem extends StatelessWidget {
                   borderRadius: BorderRadius.circular(2),
                 ),
                 child: Text(
-                  item.incoming ? '接收' : '发送',
+                  item.incoming ? t.badgeRecv : t.badgeSend,
                   style: const TextStyle(
                     fontSize: 9.5,
                     fontWeight: FontWeight.w700,
@@ -236,7 +238,7 @@ class _TransferItem extends StatelessWidget {
               Expanded(
                 child: Text(
                   item.error.isNotEmpty && item.status == 'failed'
-                      ? item.error
+                      ? t.localizeNativeText(item.error)
                       : item.sizeText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -249,7 +251,7 @@ class _TransferItem extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                item.statusLabel,
+                t.fileStatusLabel(item),
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w700,

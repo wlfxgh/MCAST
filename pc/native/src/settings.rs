@@ -30,6 +30,8 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Appearance theme mode (`0` = system, `1` = light, `2` = dark).
     pub theme_mode: u8,
+    /// UI language (`0` = system, `1` = zh, `2` = en).
+    pub language: u8,
 }
 
 impl Default for Settings {
@@ -42,6 +44,7 @@ impl Default for Settings {
             transport_mode: mode::DIRECT,
             close_to_tray: false,
             theme_mode: 0,
+            language: 0,
         }
     }
 }
@@ -61,6 +64,13 @@ pub fn normalize_transport_mode(v: u8) -> u8 {
 }
 
 pub fn normalize_theme_mode(v: u8) -> u8 {
+    match v {
+        1 | 2 => v,
+        _ => 0,
+    }
+}
+
+pub fn normalize_language(v: u8) -> u8 {
     match v {
         1 | 2 => v,
         _ => 0,
@@ -89,6 +99,8 @@ pub fn parse(text: &str) -> Settings {
             s.close_to_tray = on;
         } else if key == "theme_mode" {
             s.theme_mode = normalize_theme_mode(v.trim().parse::<u8>().unwrap_or(0));
+        } else if key == "language" {
+            s.language = normalize_language(v.trim().parse::<u8>().unwrap_or(0));
         } else if let Some((bit, _, _)) = ITEMS.iter().find(|i| i.1 == key) {
             if on {
                 s.options |= *bit;
@@ -108,6 +120,7 @@ pub fn format(s: &Settings) -> String {
     out.push_str(&format!("transport_mode={}\n", normalize_transport_mode(s.transport_mode)));
     out.push_str(&format!("close_to_tray={}\n", s.close_to_tray as u8));
     out.push_str(&format!("theme_mode={}\n", normalize_theme_mode(s.theme_mode)));
+    out.push_str(&format!("language={}\n", normalize_language(s.language)));
     out
 }
 

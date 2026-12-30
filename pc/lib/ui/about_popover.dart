@@ -18,6 +18,7 @@ class AboutPopover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     return Container(
       width: width,
       height: height,
@@ -41,7 +42,7 @@ class AboutPopover extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  '关于',
+                  t.about,
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -119,7 +120,7 @@ class AboutPopover extends StatelessWidget {
                       spliceColor: p.signalBlue,
                       spliceWidth: 22,
                       child: Text(
-                        '前往发布页',
+                        t.releases,
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,

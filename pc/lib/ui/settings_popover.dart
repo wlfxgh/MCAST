@@ -11,6 +11,7 @@ class SettingsPopover extends StatelessWidget {
     required this.onToggleSwapNavKeys,
     required this.onSetCloseToTray,
     required this.onSetThemeMode,
+    required this.onSetLanguage,
     required this.onSetResolution,
     required this.onSetTransportMode,
     required this.onPullClipboard,
@@ -21,22 +22,17 @@ class SettingsPopover extends StatelessWidget {
   static const double width = 264.0;
   static const double height = 620.0;
 
-  static const List<({int value, String label})> _resolutions = [
-    (value: 0, label: '原画'),
-    (value: 1080, label: '1080p'),
-    (value: 720, label: '720p'),
-    (value: 540, label: '540p'),
-  ];
+  static const List<int> _resValues = [0, 1080, 720, 540];
 
-  static const List<({int bit, String label})> _compactOptions = [
-    (bit: McastOpt.control, label: '鼠标键盘操控'),
-    (bit: McastOpt.clipboard, label: '剪贴板同步'),
-    (bit: McastOpt.audio, label: '声音传输'),
-    (bit: McastOpt.adaptive, label: '自适应码率'),
-    (bit: McastOpt.fec, label: '前向纠错'),
-    (bit: McastOpt.channel, label: '信道切换提示'),
-    (bit: McastOpt.autoDbs, label: '冲突时自动切异频'),
-    (bit: McastOpt.bluetooth, label: '蓝牙发现'),
+  static const List<int> _optionBits = [
+    McastOpt.control,
+    McastOpt.clipboard,
+    McastOpt.audio,
+    McastOpt.adaptive,
+    McastOpt.fec,
+    McastOpt.channel,
+    McastOpt.autoDbs,
+    McastOpt.bluetooth,
   ];
 
   final McastSnapshot snapshot;
@@ -45,6 +41,7 @@ class SettingsPopover extends StatelessWidget {
   final VoidCallback onToggleSwapNavKeys;
   final ValueChanged<bool> onSetCloseToTray;
   final ValueChanged<int> onSetThemeMode;
+  final ValueChanged<int> onSetLanguage;
   final ValueChanged<int> onSetResolution;
   final ValueChanged<int> onSetTransportMode;
   final VoidCallback onPullClipboard;
@@ -54,16 +51,11 @@ class SettingsPopover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final t = McastStrings.of(context);
     final canSwitch = snapshot.transportMode == McastTransportMode.direct &&
         snapshot.channelEnabled &&
         snapshot.channelTarget != 0;
-    final switchLabel = snapshot.channelTarget == McastCtl.pcOwner
-        ? '切回默认'
-        : snapshot.channelTarget == McastCtl.phoneOwner
-            ? '切 2.4G'
-            : snapshot.channelTarget == McastCtl.phoneOwner5g
-                ? '切 5G'
-                : '切换信道';
+    final switchLabel = t.switchChannelBtn(snapshot.channelTarget);
 
     return Container(
       width: width,
@@ -88,7 +80,7 @@ class SettingsPopover extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  '设置',
+                  t.settingsTitle,
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -107,16 +99,16 @@ class SettingsPopover extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (int i = 0; i < _compactOptions.length; i++) ...[
+                  for (int i = 0; i < _optionBits.length; i++) ...[
                     _OptionRow(
-                      label: _compactOptions[i].label,
-                      enabled: snapshot.isOptionEnabled(_compactOptions[i].bit),
-                      onTap: () => onToggleOption(_compactOptions[i].bit),
+                      label: t.optionLabel(_optionBits[i]),
+                      enabled: snapshot.isOptionEnabled(_optionBits[i]),
+                      onTap: () => onToggleOption(_optionBits[i]),
                     ),
                     Container(height: 1, color: p.borderSubtle),
                   ],
                   _OptionRow(
-                    label: '调换返回与多任务键',
+                    label: t.optSwapNavKeys,
                     enabled: snapshot.swapNavKeys,
                     onTap: onToggleSwapNavKeys,
                   ),
@@ -126,7 +118,7 @@ class SettingsPopover extends StatelessWidget {
                       Container(width: 6, height: 3, color: p.deepOcean),
                       const SizedBox(width: 6),
                       Text(
-                        '主题模式',
+                        t.sectionTheme,
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
@@ -143,7 +135,7 @@ class SettingsPopover extends StatelessWidget {
                         Expanded(
                           child: _ResolutionChip(
                             key: ValueKey('pc-theme-${McastThemeMode.items[i].value}'),
-                            label: McastThemeMode.items[i].label,
+                            label: t.themeModeLabel(McastThemeMode.items[i].value),
                             selected: snapshot.themeMode == McastThemeMode.items[i].value,
                             onTap: () => onSetThemeMode(McastThemeMode.items[i].value),
                           ),
@@ -157,7 +149,38 @@ class SettingsPopover extends StatelessWidget {
                       Container(width: 6, height: 3, color: p.deepOcean),
                       const SizedBox(width: 6),
                       Text(
-                        '连接方式',
+                        t.sectionLanguage,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      for (int i = 0; i < McastLanguage.items.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 5),
+                        Expanded(
+                          child: _ResolutionChip(
+                            key: ValueKey('pc-lang-${McastLanguage.items[i].value}'),
+                            label: t.languageLabel(McastLanguage.items[i].value),
+                            selected: snapshot.language == McastLanguage.items[i].value,
+                            onTap: () => onSetLanguage(McastLanguage.items[i].value),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(width: 6, height: 3, color: p.deepOcean),
+                      const SizedBox(width: 6),
+                      Text(
+                        t.sectionMode,
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
@@ -173,7 +196,7 @@ class SettingsPopover extends StatelessWidget {
                         if (i > 0) const SizedBox(width: 5),
                         Expanded(
                           child: _ResolutionChip(
-                            label: McastTransportMode.items[i].shortLabel,
+                            label: t.transportModeLabel(McastTransportMode.items[i].value),
                             selected: snapshot.transportMode == McastTransportMode.items[i].value,
                             onTap: () => onSetTransportMode(McastTransportMode.items[i].value),
                           ),
@@ -187,7 +210,7 @@ class SettingsPopover extends StatelessWidget {
                       Container(width: 6, height: 3, color: p.deepOcean),
                       const SizedBox(width: 6),
                       Text(
-                        '投屏分辨率',
+                        t.sectionResolution,
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
@@ -199,13 +222,13 @@ class SettingsPopover extends StatelessWidget {
                   const SizedBox(height: 7),
                   Row(
                     children: [
-                      for (int i = 0; i < _resolutions.length; i++) ...[
+                      for (int i = 0; i < _resValues.length; i++) ...[
                         if (i > 0) const SizedBox(width: 5),
                         Expanded(
                           child: _ResolutionChip(
-                            label: _resolutions[i].label,
-                            selected: snapshot.resolution == _resolutions[i].value,
-                            onTap: () => onSetResolution(_resolutions[i].value),
+                            label: t.resolutionLabel(_resValues[i]),
+                            selected: snapshot.resolution == _resValues[i],
+                            onTap: () => onSetResolution(_resValues[i]),
                           ),
                         ),
                       ],
@@ -217,7 +240,7 @@ class SettingsPopover extends StatelessWidget {
                       Container(width: 6, height: 3, color: p.deepOcean),
                       const SizedBox(width: 6),
                       Text(
-                        '关闭按钮行为',
+                        t.sectionCloseBehavior,
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
@@ -232,7 +255,7 @@ class SettingsPopover extends StatelessWidget {
                       Expanded(
                         child: _ResolutionChip(
                           key: const ValueKey('close-behavior-exit'),
-                          label: '直接退出',
+                          label: t.closeExit,
                           selected: !snapshot.closeToTray,
                           onTap: () => onSetCloseToTray(false),
                         ),
@@ -241,7 +264,7 @@ class SettingsPopover extends StatelessWidget {
                       Expanded(
                         child: _ResolutionChip(
                           key: const ValueKey('close-behavior-tray'),
-                          label: '收起到托盘',
+                          label: t.closeTray,
                           selected: snapshot.closeToTray,
                           onTap: () => onSetCloseToTray(true),
                         ),
@@ -253,7 +276,7 @@ class SettingsPopover extends StatelessWidget {
                     children: [
                       Expanded(
                         child: _ActionButton(
-                          label: '读剪贴板',
+                          label: t.btnPullClipboard,
                           enabled: snapshot.clipboardEnabled,
                           onTap: onPullClipboard,
                         ),
