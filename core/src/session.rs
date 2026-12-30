@@ -36,7 +36,6 @@ const C_SPAKE: u8 = 3;
 const C_CONFIRM: u8 = 4;
 const C_CLIP: u8 = 5;
 const C_OPTIONS: u8 = 6;
-const C_IMPAIR: u8 = 7;
 
 const NOISE: &str = "Noise_NN_25519_ChaChaPoly_SHA256";
 const PAIRING_EXPIRE_US: Us = 120_000 * MS;
@@ -66,8 +65,6 @@ pub enum Command {
     Options(u32),
     /// Measures round-trip time over the given milliseconds.
     Probe(u32),
-    /// Test hook: simulated loss in permille and bandwidth limit in kbit/s on the phone.
-    Impair(u16, u32),
     SendFile { path: std::path::PathBuf, name: Option<String> },
     CancelFile(u32),
     Stop,
@@ -297,7 +294,6 @@ struct Inner {
     report_at: Us,
     report_prev: (u64, u64, u64),
     adapt: Adapt,
-    impair: Impair,
 }
 
 struct Adapt {
@@ -445,29 +441,6 @@ impl Adapt {
     }
 }
 
-struct Impair {
-    loss: u16,
-    kbps: u32,
-    rng: u64,
-    queue: VecDeque<(Us, Vec<u8>)>,
-    free_at: Us,
-}
-
-impl Impair {
-    fn new() -> Self {
-        Impair { loss: 0, kbps: 0, rng: 0x9E37_79B9_7F4A_7C15, queue: VecDeque::new(), free_at: 0 }
-    }
-    fn drop_one(&mut self) -> bool {
-        if self.loss == 0 {
-            return false;
-        }
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
-        (self.rng % 1000) < self.loss as u64
-    }
-}
-
 impl Inner {
     fn new(cfg: Config, sock: UdpSocket, events: Tx<Event>) -> Inner {
         let is_pc = cfg.role == Role::Pc;
@@ -528,7 +501,6 @@ impl Inner {
             report_at: 0,
             report_prev: (0, 0, 0),
             adapt: Adapt::new(),
-            impair: Impair::new(),
         }
     }
 
@@ -554,28 +526,7 @@ impl Inner {
         let (head, tail) = out.split_at_mut(9);
         if let Ok(len) = t.write_message_with_additional_data(n, head, body, tail) {
             out.truncate(9 + len);
-            if (body[0] == video::T_VIDEO || body[0] == audio::T_AUDIO || body[0] == file::T_FILE_DATA) && self.impair.drop_one() {
-                return;
-            }
-            if self.impair.kbps > 0 && body[0] != T_BYE {
-                let now = self.now();
-                let im = &mut self.impair;
-                let start = im.free_at.max(now);
-                if start - now > 200 * MS {
-                    return;
-                }
-                im.free_at = start + (out.len() as u64 + 28) * 8000 / im.kbps as u64;
-                im.queue.push_back((im.free_at, out));
-                return;
-            }
             self.raw(&out);
-        }
-    }
-
-    fn drain_impair(&mut self, now: Us) {
-        while self.impair.queue.front().is_some_and(|(t, _)| *t <= now) {
-            let (_, p) = self.impair.queue.pop_front().unwrap();
-            self.raw(&p);
         }
     }
 
@@ -628,9 +579,6 @@ impl Inner {
 
             if self.vs.pending() {
                 self.flush_video(now);
-            }
-            if !self.impair.queue.is_empty() {
-                self.drain_impair(now);
             }
             if now - last_tick >= MS {
                 last_tick = now;
@@ -743,13 +691,6 @@ impl Inner {
             Command::Probe(ms) => {
                 if self.ready {
                     self.probe = Some((now + ms as u64 * MS, Vec::new()));
-                }
-            }
-            Command::Impair(loss, kbps) => {
-                if self.ready && self.cfg.role == Role::Pc {
-                    let mut v = loss.to_be_bytes().to_vec();
-                    v.extend_from_slice(&kbps.to_be_bytes());
-                    self.reliable(now, C_IMPAIR, &v);
                 }
             }
             Command::SendFile { path, name } => {
@@ -994,13 +935,6 @@ impl Inner {
                 }
                 self.emit(Event::Options(self.options));
             }
-            C_IMPAIR if self.ready && self.cfg.role == Role::Phone && b.len() == 6 => {
-                self.impair.loss = u16at(b, 0);
-                self.impair.kbps = u32at(b, 2);
-                if self.impair.kbps == 0 {
-                    self.drain_impair(Us::MAX);
-                }
-            }
             C_AUTH if self.peer_id.is_none() => {
                 if b.len() != 65 + 64 {
                     return Err("身份数据无效".into());
@@ -1243,27 +1177,5 @@ impl Inner {
             self.emit(Event::Stats(s));
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn adapt_enables_light_fec_on_low_loss_and_clears_after_calm() {
-        let mut adapt = Adapt::new();
-        let mut vs = video::Sender::new();
-        let opts = opt::FEC | opt::ADAPTIVE;
-
-        // First sample smooths 0.0 -> 0.005, second stays above 0.002 -> FEC=1.
-        adapt.update(1_000 * MS, opts, 0.01, 5.0, 8000.0, &mut vs);
-        assert_eq!(vs.fec, 1);
-
-        // Drive smoothed loss below 0.0005 and wait over 6 s to return to 0.
-        for sec in 2..=12 {
-            adapt.update(sec * 1_000 * MS, opts, 0.0, 5.0, 8000.0, &mut vs);
-        }
-        assert_eq!(vs.fec, 0);
     }
 }

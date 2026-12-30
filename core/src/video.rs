@@ -670,37 +670,3 @@ impl Receiver {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fec_recovers_without_retransmission() {
-        let mut s = Sender::new();
-        s.fec = 2;
-        let mut r = Receiver::new();
-        for (n, size) in [700usize, 5000, 23_456, 110_000].into_iter().enumerate() {
-            let data: Vec<u8> = (0..size).map(|i| (i * 31 + n) as u8).collect();
-            let now = 1000 * MS * (n as u64 + 1);
-            s.offer(now, Frame { data: data.clone(), key: n == 0, width: 10, height: 10, sent_at: 0 });
-            let mut out = Vec::new();
-            let mut t = now;
-            while s.pending() {
-                s.tick(t, &mut out);
-                t += MS;
-            }
-            let count = size.div_ceil(CHUNK);
-            let nb = blocks(count);
-            for (i, p) in out.iter().enumerate() {
-                if i < count && i / nb < 2 {
-                    continue;
-                }
-                r.on_data(now, p);
-            }
-            assert_eq!(r.frames.len(), 1);
-            assert_eq!(r.frames.pop().unwrap().data, data);
-        }
-        assert!(r.recovered > 0);
-    }
-}

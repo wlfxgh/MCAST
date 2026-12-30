@@ -1,14 +1,12 @@
 //! High-level PC session controller coordinating BLE, Wi-Fi Direct, D3D11 decode, WASAPI audio and clipboard.
 
-use std::fs::OpenOptions;
-use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use mcast_core::{CLIP_MAX, Command, Config, Event, FileUpdate, Frame, PORT, PairId, Role, Session, ctl, discovery, mode, opt};
 use windows::Win32::Media::MediaFoundation::*;
@@ -39,48 +37,6 @@ fn downloads_dir() -> PathBuf {
         return PathBuf::from(profile).join("Downloads").join("MCAST");
     }
     identity::data_dir().join("Downloads")
-}
-
-struct BenchLog(Option<std::fs::File>);
-
-impl BenchLog {
-    fn from_env() -> Self {
-        let f = std::env::var_os("MCAST_BENCH_LOG").and_then(|p| {
-            OpenOptions::new().create(true).append(true).open(p).ok()
-        });
-        BenchLog(f)
-    }
-
-    fn log(&mut self, event: &str, snap: &PcSnapshot) {
-        let Some(f) = self.0.as_mut() else { return };
-        let ts = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0);
-        let _ = writeln!(
-            f,
-            "{{\"tsMs\":{},\"event\":{},\"phase\":{},\"freq\":{},\"owner\":{},\"videoW\":{},\"videoH\":{},\"fps\":{:.1},\"frameP95Ms\":{:.1},\"decodeMs\":{:.2},\"mbps\":{:.2},\"rttMs\":{:.1},\"lat50Ms\":{:.1},\"lat95Ms\":{:.1},\"loss\":{:.1},\"nacks\":{},\"dropped\":{},\"fecRecovered\":{}}}",
-            ts,
-            json_escape(event),
-            json_escape(snap.phase),
-            snap.link_freq,
-            json_escape(snap.link_owner),
-            snap.video_w,
-            snap.video_h,
-            snap.fps,
-            snap.frame_p95_ms,
-            snap.decode_ms,
-            snap.mbps,
-            snap.rtt_ms,
-            snap.lat50_ms,
-            snap.lat95_ms,
-            snap.loss,
-            snap.nacks,
-            snap.dropped,
-            snap.fec_recovered,
-        );
-        let _ = f.flush();
-    }
 }
 
 use crate::audio::{self, AudioMsg};
@@ -1174,7 +1130,6 @@ fn session_worker(
     let epoch = Instant::now();
     let mut selector = discovery::Selector::new();
     let mut switched: Option<(u8, Option<Quality>)> = None;
-    let mut bench = BenchLog::from_env();
     let mut hotspot_mgr = hotspot::HotspotManager::new();
     let mut lan_listener: Option<lan::LanListener> = None;
     let mut last_mode: Option<u8> = None;
@@ -1322,7 +1277,6 @@ fn session_worker(
                         },
                         None,
                     );
-                    bench.log("switching", &state.lock().unwrap().snap);
                     session.send(Command::Control(vec![ctl::SWITCH, m]));
                     switch_to = Some((m, Instant::now()));
                 }
@@ -1347,11 +1301,6 @@ fn session_worker(
                     let sta_freq = st.snap.phone_sta_freq;
                     let (is_dbs, conflict_target) = classify_conflict(owner, freq, sta_freq);
                     let auto_target = if switched.is_none()
-                        && std::env::var_os("MCAST_AUTO_SWITCH").is_some_and(|v| v == "1")
-                        && matches!(st.snap.channel_target, ctl::PHONE_OWNER | ctl::PHONE_OWNER_5G)
-                    {
-                        Some(st.snap.channel_target)
-                    } else if switched.is_none()
                         && (st.snap.options & opt::AUTO_DBS != 0)
                         && conflict_target != 0
                     {
@@ -1389,7 +1338,6 @@ fn session_worker(
                 };
                 if !auto_switch {
                     update_status(&state, "connected", "已连接\n等待手机画面", None);
-                    bench.log("connected", &state.lock().unwrap().snap);
                     session.send(Command::Control(vec![ctl::GO]));
                 }
             }
@@ -1428,7 +1376,6 @@ fn session_worker(
                             st.notify();
                         }
                         update_status(&state, "connected", "已连接\n等待手机画面", None);
-                        bench.log("connected", &state.lock().unwrap().snap);
                         session.send(Command::Control(vec![ctl::GO]));
                     } else {
                         update_status(&state, "probing", "正在检测连接质量", None);
@@ -1452,7 +1399,7 @@ fn session_worker(
                 Event::Video(_) if !decided || switch_to.is_some() => {}
                 Event::Video(f) => {
                     let (w, h) = (f.width as u32, f.height as u32);
-                    let entered_stream = {
+                    {
                         let mut st = state.lock().unwrap();
                         let was = st.snap.streaming;
                         let changed = !was || st.snap.video_w != w || st.snap.video_h != h;
@@ -1463,10 +1410,6 @@ fn session_worker(
                         if changed {
                             st.notify();
                         }
-                        !was
-                    };
-                    if entered_stream {
-                        bench.log("streaming", &state.lock().unwrap().snap);
                     }
                     let _ = render_tx.send(RenderCmd::Frame(f));
                 }
@@ -1520,53 +1463,49 @@ fn session_worker(
                     }
                 }
                 Event::Stats(s) => {
-                    let snap_copy = {
-                        let mut st = state.lock().unwrap();
-                        st.snap.fps = s.fps;
-                        st.snap.frame_p95_ms = s.frame_p95_ms;
-                        st.snap.mbps = s.mbps;
-                        st.snap.rtt_ms = s.rtt_ms;
-                        st.snap.lat50_ms = s.latency_ms;
-                        st.snap.lat95_ms = s.latency95_ms;
-                        st.snap.loss = s.loss;
-                        st.snap.nacks = s.nacks;
-                        st.snap.dropped = s.dropped;
-                        st.snap.fec_recovered = s.recovered;
-                        st.snap.audio_lost = s.audio_lost;
-                        st.snap.audio_recovered = s.audio_recovered;
-                        if !is_network && st.snap.streaming && switch_to.is_none() && switched.is_none() {
-                            let is_phone = st.snap.link_owner == "phone";
-                            let (is_dbs, _) = classify_conflict(is_phone, st.snap.link_freq, st.snap.phone_sta_freq);
-                            let can_switch = matches!(st.snap.channel_target, ctl::PHONE_OWNER | ctl::PHONE_OWNER_5G);
-                            let degraded = s.fps > 15.0 && (s.frame_p95_ms > 70.0 || s.rtt_ms > 30.0 || s.latency95_ms > 80.0);
-                            if !is_dbs && can_switch && degraded {
-                                bad_secs += 1;
-                            } else {
-                                bad_secs = 0;
-                            }
-                            if bad_secs >= 10
-                                && st.snap.options & opt::CHANNEL != 0
-                                && st.snap.notice.is_none()
-                                && past_cooldown(st.notice_dismissed_at)
-                            {
-                                bad_secs = 0;
-                                let target = st.snap.channel_target;
-                                let band = if target == ctl::PHONE_OWNER { "2.4 GHz" } else { "5 GHz" };
-                                st.snap.notice = Some(Notice {
-                                    text: format!(
-                                        "运行中帧率波动较大（帧间隔 P95 {:.0} ms），可切至 {} 异频信道。",
-                                        s.frame_p95_ms, band
-                                    ),
-                                    target,
-                                });
-                            }
+                    let mut st = state.lock().unwrap();
+                    st.snap.fps = s.fps;
+                    st.snap.frame_p95_ms = s.frame_p95_ms;
+                    st.snap.mbps = s.mbps;
+                    st.snap.rtt_ms = s.rtt_ms;
+                    st.snap.lat50_ms = s.latency_ms;
+                    st.snap.lat95_ms = s.latency95_ms;
+                    st.snap.loss = s.loss;
+                    st.snap.nacks = s.nacks;
+                    st.snap.dropped = s.dropped;
+                    st.snap.fec_recovered = s.recovered;
+                    st.snap.audio_lost = s.audio_lost;
+                    st.snap.audio_recovered = s.audio_recovered;
+                    if !is_network && st.snap.streaming && switch_to.is_none() && switched.is_none() {
+                        let is_phone = st.snap.link_owner == "phone";
+                        let (is_dbs, _) = classify_conflict(is_phone, st.snap.link_freq, st.snap.phone_sta_freq);
+                        let can_switch = matches!(st.snap.channel_target, ctl::PHONE_OWNER | ctl::PHONE_OWNER_5G);
+                        let degraded = s.fps > 15.0 && (s.frame_p95_ms > 70.0 || s.rtt_ms > 30.0 || s.latency95_ms > 80.0);
+                        if !is_dbs && can_switch && degraded {
+                            bad_secs += 1;
                         } else {
                             bad_secs = 0;
                         }
-                        st.notify();
-                        st.snap.clone()
-                    };
-                    bench.log("stats", &snap_copy);
+                        if bad_secs >= 10
+                            && st.snap.options & opt::CHANNEL != 0
+                            && st.snap.notice.is_none()
+                            && past_cooldown(st.notice_dismissed_at)
+                        {
+                            bad_secs = 0;
+                            let target = st.snap.channel_target;
+                            let band = if target == ctl::PHONE_OWNER { "2.4 GHz" } else { "5 GHz" };
+                            st.snap.notice = Some(Notice {
+                                text: format!(
+                                    "运行中帧率波动较大（帧间隔 P95 {:.0} ms），可切至 {} 异频信道。",
+                                    s.frame_p95_ms, band
+                                ),
+                                target,
+                            });
+                        }
+                    } else {
+                        bad_secs = 0;
+                    }
+                    st.notify();
                 }
                 Event::File(u) => {
                     let mut st = state.lock().unwrap();
@@ -1577,10 +1516,7 @@ fn session_worker(
                     st.snap.transfers.truncate(12);
                     st.notify();
                 }
-                Event::Closed(_) => {
-                    bench.log("closed", &state.lock().unwrap().snap);
-                    break;
-                }
+                Event::Closed(_) => break,
                 _ => {}
             }
         }

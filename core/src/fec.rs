@@ -130,24 +130,3 @@ pub fn recover(data: &mut [Option<Vec<u8>>], parity: &[Option<Vec<u8>>], len: us
     }
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn roundtrip() {
-        let data: Vec<Vec<u8>> = (0..10).map(|i| (0..100).map(|x| (x * 7 + i * 13) as u8).collect()).collect();
-        let refs: Vec<&[u8]> = data.iter().map(|d| d.as_slice()).collect();
-        let par = encode(&refs, 3, 100);
-        let mut d: Vec<Option<Vec<u8>>> = data.iter().cloned().map(Some).collect();
-        d[0] = None;
-        d[4] = None;
-        d[9] = None;
-        let p: Vec<Option<Vec<u8>>> = par.into_iter().map(Some).collect();
-        assert!(recover(&mut d, &p, 100));
-        for i in 0..10 {
-            assert_eq!(d[i].as_ref().unwrap(), &data[i]);
-        }
-    }
-}

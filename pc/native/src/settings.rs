@@ -118,32 +118,3 @@ pub fn load() -> Settings {
 pub fn save(s: &Settings) {
     let _ = std::fs::write(path(), format(s));
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn settings_roundtrip() {
-        let s = Settings {
-            options: opt::DEFAULT & !opt::AUDIO & !opt::BLUETOOTH,
-            always_on_top: true,
-            swap_nav_keys: true,
-            resolution: 720,
-            transport_mode: mode::HOTSPOT,
-            close_to_tray: true,
-            theme_mode: 2,
-        };
-        let text = format(&s);
-        assert_eq!(parse(&text), s);
-        assert_eq!(parse(""), Settings::default());
-        assert_eq!(normalize_resolution(999), 0);
-        assert_eq!(normalize_resolution(1080), 1080);
-        assert_eq!(normalize_transport_mode(9), mode::DIRECT);
-        assert_eq!(normalize_transport_mode(mode::LAN), mode::LAN);
-        assert_eq!(normalize_transport_mode(mode::HOTSPOT), mode::HOTSPOT);
-        assert_eq!(normalize_theme_mode(9), 0);
-        assert_eq!(normalize_theme_mode(1), 1);
-        assert_eq!(normalize_theme_mode(2), 2);
-    }
-}

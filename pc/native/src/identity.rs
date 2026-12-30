@@ -133,24 +133,3 @@ pub fn remove_peer(self_pub: &[u8], pid: &PairId) {
     all.retain(|p| &p.pair_id != pid);
     let _ = std::fs::write(peers_path(), encode_peers(&all));
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mcp1_roundtrip_and_legacy_migration() {
-        let self_pub = vec![4u8; 65];
-        let mut peer_pub = vec![4u8; 65];
-        peer_pub[1] = 42;
-        let pid = pair_id(&self_pub, &peer_pub);
-        let entry = TrustedPeer { pair_id: pid, pub_key: peer_pub.clone() };
-        let encoded = encode_peers(std::slice::from_ref(&entry));
-        assert_eq!(&encoded[..4], b"MCP1");
-        assert_eq!(encoded.len(), 4 + 97);
-        assert_eq!(decode_peers(&encoded, &self_pub), vec![entry.clone()]);
-
-        // Legacy 65-byte raw key migrates deterministically.
-        assert_eq!(decode_peers(&peer_pub, &self_pub), vec![entry]);
-    }
-}

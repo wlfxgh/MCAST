@@ -103,6 +103,17 @@ shared/pubspec.lock
 *.crdownload
 *.lnk
 
+# Tests and test artifacts
+/pc/test/
+/mobile/test/
+/shared/test/
+tests/
+test-results/
+coverage/
+*.jsonl
+bench*.log
+screenshots/
+
 # OS files
 Thumbs.db
 Desktop.ini

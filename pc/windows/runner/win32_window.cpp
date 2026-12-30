@@ -184,13 +184,6 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  wchar_t buf[8]{};
-  if (GetEnvironmentVariableW(L"MCAST_NO_ACTIVATE", buf, 8) > 0 && buf[0] == L'1') {
-    ShowWindow(window_handle_, SW_SHOWNOACTIVATE);
-    SetWindowPos(window_handle_, HWND_BOTTOM, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    return true;
-  }
   return ShowWindow(window_handle_, SW_SHOWNORMAL);
 }
 

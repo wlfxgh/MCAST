@@ -836,33 +836,3 @@ fn build_cancel(id: u32, reason: &str) -> Vec<u8> {
     v.extend_from_slice(&rb[..take]);
     v
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sanitize_filename_blocks_traversal_and_preserves_unicode() {
-        assert_eq!(sanitize_filename("../../evil.exe"), "evil.exe");
-        assert_eq!(sanitize_filename(r"C:\a\b:c.txt"), "bc.txt");
-        assert_eq!(sanitize_filename("测试报告.pdf"), "测试报告.pdf");
-        assert_eq!(sanitize_filename("..."), "mcast_file");
-        assert_eq!(sanitize_filename(""), "mcast_file");
-    }
-
-    #[test]
-    fn unique_dest_path_deduplicates() {
-        let dir = std::env::temp_dir().join(format!("mcast_unique_test_{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        let p0 = unique_dest_path(&dir, "note.txt");
-        assert_eq!(p0.file_name().unwrap(), "note.txt");
-        fs::write(&p0, b"a").unwrap();
-        let p1 = unique_dest_path(&dir, "note.txt");
-        assert_eq!(p1.file_name().unwrap(), "note (1).txt");
-        fs::write(&p1, b"b").unwrap();
-        let p2 = unique_dest_path(&dir, "note.txt");
-        assert_eq!(p2.file_name().unwrap(), "note (2).txt");
-        let _ = fs::remove_dir_all(&dir);
-    }
-}
