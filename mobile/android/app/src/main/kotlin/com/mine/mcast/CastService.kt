@@ -88,7 +88,7 @@ class CastService : Service() {
         fun set(s: Int, text: String) {
             state = s
             status = text
-            Log.i("mcast", "state $s $text")
+            AppLog.i("mcast", "state $s $text")
             notifyUi()
         }
 
@@ -148,6 +148,7 @@ class CastService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        AppLog.init(this)
         if (intent == null) {
             stopSelf()
             return START_NOT_STICKY
@@ -307,7 +308,7 @@ class CastService : Service() {
                 peer = next[1]
             }
         } catch (t: Throwable) {
-            Log.e("mcast", "link", t)
+            AppLog.e("mcast", "link", t)
             reason = t.message ?: t.toString()
         } finally {
             Clip.close()
@@ -851,7 +852,7 @@ class CastService : Service() {
             val r = act { if (social) w.discoverPeersOnSocialChannels(c, it) else w.discoverPeers(c, it) }
             if (r != -1) {
                 lastDirectError = p2pErrorText(r)
-                Log.w("mcast", "discover failed attempt=$attempt social=$social reason=$r")
+                AppLog.w("mcast", "discover failed attempt=$attempt social=$social reason=$r")
                 Thread.sleep(1000)
                 continue
             }
@@ -886,7 +887,7 @@ class CastService : Service() {
         }
         if (r != -1) {
             lastDirectError = L10n.connectFail(en(), r, WifiP2pManager.BUSY, WifiP2pManager.P2P_UNSUPPORTED)
-            Log.w("mcast", "connect failed attempt=$attempt reason=$r target=$pcName")
+            AppLog.w("mcast", "connect failed attempt=$attempt reason=$r target=$pcName")
             Thread.sleep(1000)
             return null
         }
@@ -924,14 +925,14 @@ class CastService : Service() {
                 }
                 if (g == null && seenInvited && d.status == WifiP2pDevice.FAILED) {
                     lastDirectError = L10n.pick(en(), "系统协商或配对失败", "System negotiation or pairing failed")
-                    Log.w("mcast", "p2p peer status FAILED target=$pcName")
+                    AppLog.w("mcast", "p2p peer status FAILED target=$pcName")
                     try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
                     Thread.sleep(600)
                     return null
                 }
                 if (g == null && seenInvited && d.status == WifiP2pDevice.AVAILABLE && System.currentTimeMillis() - invitedAt > 8000) {
                     lastDirectError = L10n.pick(en(), "配对邀请超时或被拒绝", "Pairing invite timed out or rejected")
-                    Log.w("mcast", "p2p invite reverted to AVAILABLE target=$pcName")
+                    AppLog.w("mcast", "p2p invite reverted to AVAILABLE target=$pcName")
                     try { act { w.cancelConnect(c, it) } } catch (_: Throwable) {}
                     Thread.sleep(600)
                     return null

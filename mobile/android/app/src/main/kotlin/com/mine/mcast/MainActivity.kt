@@ -112,6 +112,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        AppLog.init(this)
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL).setStreamHandler(
             object : EventChannel.StreamHandler {
@@ -225,6 +226,33 @@ class MainActivity : FlutterActivity() {
                     startActivityForResult(i, REQ_PICK_FILE)
                     result.success(null)
                 }
+                "exportLogs" -> {
+                    val en = isEn()
+                    Thread({
+                        val exported = AppLog.exportRecentLogs(this)
+                        runOnUiThread {
+                            if (exported != null) {
+                                val (fileName, uri) = exported
+                                showToast(
+                                    L10n.pick(en, "已保存至 Download/MCAST/$fileName", "Saved to Download/MCAST/$fileName"),
+                                    long = true,
+                                )
+                                try {
+                                    val share = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/zip"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    startActivity(Intent.createChooser(share, L10n.pick(en, "分享日志包", "Share Log Archive")))
+                                } catch (_: Throwable) {}
+                                result.success(fileName)
+                            } else {
+                                showToast(L10n.pick(en, "打包日志失败", "Failed to export logs"), long = true)
+                                result.success(null)
+                            }
+                        }
+                    }, "mcast-export-logs").start()
+                }
                 "openUrl" -> {
                     val url = call.argument<String>("url") ?: ""
                     if (url.startsWith("https://") || url.startsWith("http://")) {
@@ -241,6 +269,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        AppLog.init(this)
         CastService.language = savedLanguage()
         CastService.listener = ::emitState
         emitState()

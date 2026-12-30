@@ -596,127 +596,270 @@ class _MobileHomePageState extends State<MobileHomePage> {
   }
 
   void _showAboutDialog() {
+    bool checking = false;
+    McastUpdateResult? updateResult;
+    bool exporting = false;
+    String? logName;
+    bool logOk = false;
+
     showDialog<void>(
       context: context,
-      builder: (ctx) {
-        final p = McastColors.of(ctx);
-        final t = McastStrings.of(ctx);
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Container(
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.zero,
-              border: Border.all(color: p.borderStrong, width: 1.2),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const FacetAccentStrip(height: 4),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          const McastLogo(size: 36, variant: McastLogoVariant.mobile),
-                          const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                McastMeta.appName,
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.6,
-                                  color: p.ink,
-                                  height: 1.05,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                decoration: BoxDecoration(
-                                  color: p.deepOcean,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                                child: Text(
-                                  'v${McastMeta.version}',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final p = McastColors.of(ctx);
+          final t = McastStrings.of(ctx);
+          final hasNew = updateResult?.status == McastUpdateStatus.hasUpdate &&
+              (updateResult?.latestTag.isNotEmpty ?? false);
+          final releaseUrl = hasNew ? updateResult!.releaseUrl : McastMeta.releasesUrl;
+          final primaryLabel = hasNew ? t.downloadUpdate(updateResult!.latestTag) : t.releases;
+
+          String? updateText;
+          Color updateColor = p.textSecondary;
+          if (updateResult != null) {
+            switch (updateResult!.status) {
+              case McastUpdateStatus.hasUpdate:
+                updateText = t.updateAvailable(updateResult!.latestTag);
+                updateColor = p.ok;
+              case McastUpdateStatus.upToDate:
+                updateText = t.upToDate(McastMeta.version);
+                updateColor = p.textSecondary;
+              case McastUpdateStatus.error:
+                updateText = t.updateCheckFailed;
+                updateColor = p.danger;
+            }
+          }
+
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Container(
+              decoration: BoxDecoration(
+                color: p.surface,
+                borderRadius: BorderRadius.zero,
+                border: Border.all(color: p.borderStrong, width: 1.2),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const FacetAccentStrip(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            const McastLogo(size: 36, variant: McastLogoVariant.mobile),
+                            const SizedBox(width: 12),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  McastMeta.appName,
                                   style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: p.onAction,
-                                    fontFamily: 'monospace',
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.6,
+                                    color: p.ink,
+                                    height: 1.05,
                                   ),
                                 ),
+                                const SizedBox(height: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                  decoration: BoxDecoration(
+                                    color: p.deepOcean,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                  child: Text(
+                                    'v${McastMeta.version}',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: p.onAction,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        TactilePress(
+                          scale: 0.96,
+                          onTap: () => _method.invokeMethod(
+                            'openUrl',
+                            {'url': releaseUrl},
+                          ),
+                          child: ChamferPanel(
+                            key: const ValueKey('mobile-open-releases'),
+                            height: 46,
+                            cut: 10,
+                            fillColor: hasNew ? p.ok : p.deepOcean,
+                            borderColor: hasNew ? p.ok : p.buttonBorderStrong,
+                            borderWidth: 1.1,
+                            spliceColor: hasNew ? p.deepOcean : p.signalBlue,
+                            spliceWidth: 26,
+                            child: Text(
+                              primaryLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.6,
+                                color: hasNew ? Colors.white : p.onAction,
                               ),
-                            ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TactilePress(
+                          scale: 0.96,
+                          enabled: !checking,
+                          onTap: () async {
+                            setModalState(() {
+                              checking = true;
+                              updateResult = null;
+                            });
+                            final res = await McastUpdateChecker.checkLatest();
+                            if (!ctx.mounted) return;
+                            setModalState(() {
+                              checking = false;
+                              updateResult = res;
+                            });
+                          },
+                          child: Container(
+                            key: const ValueKey('mobile-check-update-btn'),
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: checking ? p.surfaceSubtle : p.bg,
+                              borderRadius: BorderRadius.circular(McastRadius.sm),
+                              border: Border.all(
+                                color: checking ? p.border : p.borderStrong,
+                                width: 1,
+                              ),
+                            ),
+                            child: Text(
+                              checking ? t.checkingUpdate : t.checkUpdate,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: checking ? p.textMuted : p.ink,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (updateText != null) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            updateText,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: updateColor,
+                            ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 16),
-                      TactilePress(
-                        scale: 0.96,
-                        onTap: () => _method.invokeMethod(
-                          'openUrl',
-                          {'url': McastMeta.releasesUrl},
-                        ),
-                        child: ChamferPanel(
-                          key: const ValueKey('mobile-open-releases'),
-                          height: 46,
-                          cut: 10,
-                          fillColor: p.deepOcean,
-                          borderColor: p.buttonBorderStrong,
-                          borderWidth: 1.1,
-                          spliceColor: p.signalBlue,
-                          spliceWidth: 26,
-                          child: Text(
-                            t.releases,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                              color: p.onAction,
+                        const SizedBox(height: 10),
+                        Container(height: 1, color: p.borderSubtle),
+                        const SizedBox(height: 10),
+                        TactilePress(
+                          scale: 0.96,
+                          enabled: !exporting,
+                          onTap: () async {
+                            setModalState(() {
+                              exporting = true;
+                              logName = null;
+                            });
+                            String? name;
+                            try {
+                              name = await _method.invokeMethod<String>('exportLogs');
+                            } catch (_) {
+                              name = null;
+                            }
+                            if (!ctx.mounted) return;
+                            setModalState(() {
+                              exporting = false;
+                              logOk = name != null && name.isNotEmpty;
+                              logName = name ?? '';
+                            });
+                          },
+                          child: Container(
+                            key: const ValueKey('mobile-export-logs-btn'),
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: exporting ? p.surfaceSubtle : p.bg,
+                              borderRadius: BorderRadius.circular(McastRadius.sm),
+                              border: Border.all(
+                                color: exporting ? p.border : p.borderStrong,
+                                width: 1,
+                              ),
+                            ),
+                            child: Text(
+                              exporting ? t.exportingLogs : t.exportLogs,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: exporting ? p.textMuted : p.ink,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      TactilePress(
-                        scale: 0.96,
-                        onTap: () => Navigator.of(ctx).pop(),
-                        child: Container(
-                          height: 40,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: p.surface,
-                            borderRadius: BorderRadius.circular(McastRadius.sm),
-                            border: Border.all(color: p.borderStrong, width: 1),
+                        const SizedBox(height: 5),
+                        Text(
+                          logName != null
+                              ? (logOk ? t.logsExported(logName!) : t.logsExportFailed)
+                              : t.logsFeedbackHint,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: logName != null
+                                ? (logOk ? p.ok : p.danger)
+                                : p.textSecondary,
                           ),
-                          child: Text(
-                            t.close,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: p.ink,
+                        ),
+                        const SizedBox(height: 10),
+                        TactilePress(
+                          scale: 0.96,
+                          onTap: () => Navigator.of(ctx).pop(),
+                          child: Container(
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: p.surface,
+                              borderRadius: BorderRadius.circular(McastRadius.sm),
+                              border: Border.all(color: p.borderStrong, width: 1),
+                            ),
+                            child: Text(
+                              t.close,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: p.ink,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
