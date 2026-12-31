@@ -40,7 +40,7 @@ Download the latest builds from [GitHub Releases](https://github.com/wlfxgh/MCAS
 
 - **Themes & Bilingual i18n**: Independent persistent **Classic / Minimal** theme style and `Light / Dark / Auto` appearance selectors (Classic whitepaper/obsidian vs. Minimal pure white and matte dark grey), plus live `中文 / English / Auto` language switching and Lucide SVG icons.
 - **System Tray & Telemetry**: Optional PC close-to-tray behavior (automatically restores on incoming pairing/cast). Full-height detached floating PC toolbar paired with an auto-scrolling top telemetry ticker (channel, bandwidth, FPS, RTT).
-- **Proactive Checks & Diagnostics**: Non-admin Windows Firewall check via `INetFwPolicy2` COM API evaluating active network profiles alongside Wi-Fi/BLE radio state, with one-click Windows Settings shortcuts and lightweight toasts. About pages include **Check for Updates** and sanitized rolling log ZIP export (never logs keys, pairing codes, clipboard text, or hotspot passwords).
+- **Proactive Checks & Diagnostics**: Non-admin Windows Firewall check via `INetFwPolicy2` COM API evaluating active network profiles alongside Wi-Fi/BLE radio state, with one-click Windows Settings shortcuts and lightweight toasts. About pages include **Check for Updates** (confirmation modal, in-app progress download, and guided install with browser fallback) and sanitized rolling log ZIP export (never logs keys, pairing codes, clipboard text, or hotspot passwords).
 
 ## Repository Layout
 

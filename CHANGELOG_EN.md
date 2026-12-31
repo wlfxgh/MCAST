@@ -4,6 +4,12 @@
 
 All notable changes to MCAST are documented in this file, loosely following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.6] - 2026-12-31
+
+### Added
+
+- **In-App Update Confirmation, Progress Download & Guided Install (PC & Android)**: When manually checking for updates finds a newer GitHub Release, a modal dialog displays version comparison, asset filename/size, and release notes (no automatic popup on launch). Added a zero-dependency HTTPS streaming downloader supporting redirects, `.part` atomic replacement, Windows system HTTP/HTTPS proxy detection, live progress/percentage, and cancellation. After download, Windows launches the setup `.exe` (with **Show in Folder**), Android guides `REQUEST_INSTALL_PACKAGES` permission and launches the APK installer via `FileProvider` (resuming automatically on return), and failures offer **Retry** or **Open in Browser**.
+
 ## [0.3.5] - 2026-12-31
 
 ### Added
