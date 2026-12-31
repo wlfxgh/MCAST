@@ -11,7 +11,7 @@ Download the latest builds from [GitHub Releases](https://github.com/wlfxgh/MCAS
 ### Video, Audio & Resilient Transport
 
 - **Hardware-Accelerated Zero-Copy Streaming**: Android `MediaProjection` + hardware H.264 encoding paired with Windows D3D11 + Media Foundation decoding rendered straight to Flutter via triple-buffered DXGI shared GPU textures. Supports live switching across Native / 1080p / 720p / 540p.
-- **Display Rotation & Auto-Landscape**: PC toolbar includes 90° rotate left/right buttons (`0° / 90° / 180° / 270°` including upside-down with exact inverse touch mapping and inverted scroll at 180°). Rotating the phone while casting automatically updates the PC window orientation.
+- **Display Rotation, Auto-Landscape & Window Controls**: PC toolbar includes 90° rotate left/right buttons (`0° / 90° / 180° / 270°` including upside-down with exact inverse touch mapping and inverted scroll at 180°). Rotating the phone automatically updates PC window orientation at consistent physical scale and restores the pre-landscape portrait position. PC also supports edge/corner drag-to-resize (aspect-locked while casting, free while idle), maximize/restore, borderless fullscreen (`F11` / `Alt+Enter` toggle, `Esc` exit with edge-hover floating controls), remembered window size, and one-click reset size.
 - **Low-Latency Audio Sync**: 48 kHz stereo PCM16 (5 ms packets) with silence suppression, single-packet NACK, and adaptive WASAPI shared-mode buffering.
 - **Packet-Loss Recovery & Adaptive Bitrate**: Custom UDP transport with NACK retransmission, systematic Reed-Solomon (`GF(2⁸)`) forward error correction (FEC), and congestion-aware bitrate and frame-rate adaptation.
 
@@ -38,7 +38,7 @@ Download the latest builds from [GitHub Releases](https://github.com/wlfxgh/MCAS
 
 ### UI, i18n, System Tray & Diagnostics
 
-- **Themes & Bilingual i18n**: Cool-tech whitepaper (light) and blueprint obsidian (dark) palettes with live persistent `Light / Dark / Auto` themes and `中文 / English / Auto` language switching. Distinct PC/mobile icons, animated covers, and Lucide SVG icons.
+- **Themes & Bilingual i18n**: Independent persistent **Classic / Minimal** theme style and `Light / Dark / Auto` appearance selectors (Classic whitepaper/obsidian vs. Minimal pure white and matte dark grey), plus live `中文 / English / Auto` language switching and Lucide SVG icons.
 - **System Tray & Telemetry**: Optional PC close-to-tray behavior (automatically restores on incoming pairing/cast). Full-height detached floating PC toolbar paired with an auto-scrolling top telemetry ticker (channel, bandwidth, FPS, RTT).
 - **Proactive Checks & Diagnostics**: Non-admin Windows Firewall check via `INetFwPolicy2` COM API evaluating active network profiles alongside Wi-Fi/BLE radio state, with one-click Windows Settings shortcuts and lightweight toasts. About pages include **Check for Updates** and sanitized rolling log ZIP export (never logs keys, pairing codes, clipboard text, or hotspot passwords).
 

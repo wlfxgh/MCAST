@@ -4,6 +4,17 @@
 
 All notable changes to MCAST are documented in this file, loosely following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.5] - 2026-12-31
+
+### Added
+
+- **PC Drag-to-Resize, Maximize, Fullscreen, Remember & Reset Window Size**: Added 7-edge/corner drag-to-resize in normal mode (aspect-ratio locked while casting, free resize while idle); added a title-bar maximize/restore button and double-click toggle; added toolbar **Fullscreen** (`F11` / `Alt+Enter` toggle, `Esc` exit, borderless immersive view with edge-hover floating top bar and right toolbar) and **Reset Size** buttons; added a **Remember Window Size** toggle in Settings persisting idle dimensions and live casting long-edge size.
+- **Classic / Minimal Theme Style (PC & Android)**: Added a persistent theme style selector independent of Light/Dark/Auto mode; **Minimal** removes decorative cover polygons, accent strips, and chamfer cuts, turning Light mode clean pure white (`#FFFFFF`) and Dark mode clean matte dark grey (`#1F2023` / `#26272B`, not pure black).
+
+### Fixed
+
+- **PC Auto-Landscape Oversizing & Portrait Position Drift**: Capped landscape width to the portrait long-edge budget to keep physical display scale consistent across orientations, and remembered the pre-landscape portrait window coordinates so returning to portrait restores the original position unless dragged in landscape.
+
 ## [0.3.4] - 2026-12-30
 
 ### Added
