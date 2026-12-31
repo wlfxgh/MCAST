@@ -873,6 +873,79 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
           return;
         }
 
+        if (method == "getUpdateDownloadDir") {
+          std::wstring base;
+          PWSTR pw = nullptr;
+          if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &pw)) && pw) {
+            base = pw;
+            CoTaskMemFree(pw);
+          } else {
+            wchar_t profile[MAX_PATH]{};
+            DWORD n = GetEnvironmentVariableW(L"USERPROFILE", profile, MAX_PATH);
+            if (n > 0 && n < MAX_PATH) {
+              base = std::wstring(profile) + L"\\Downloads";
+            }
+          }
+          if (!base.empty()) {
+            if (base.back() != L'\\' && base.back() != L'/') {
+              base.push_back(L'\\');
+            }
+            base += L"MCAST";
+            SHCreateDirectoryExW(raw->hwnd, base.c_str(), nullptr);
+          }
+          result->Success(flutter::EncodableValue(WideToUtf8(base)));
+          return;
+        }
+
+        if (method == "getSystemProxy") {
+          std::wstring proxy;
+          DWORD enabled = 0;
+          DWORD enabled_sz = sizeof(enabled);
+          if (RegGetValueW(
+                  HKEY_CURRENT_USER,
+                  L"Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
+                  L"ProxyEnable", RRF_RT_REG_DWORD, nullptr, &enabled,
+                  &enabled_sz) == ERROR_SUCCESS &&
+              enabled == 1) {
+            wchar_t buf[512]{};
+            DWORD buf_sz = sizeof(buf);
+            if (RegGetValueW(
+                    HKEY_CURRENT_USER,
+                    L"Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
+                    L"ProxyServer", RRF_RT_REG_SZ, nullptr, buf,
+                    &buf_sz) == ERROR_SUCCESS) {
+              proxy = buf;
+            }
+          }
+          result->Success(flutter::EncodableValue(WideToUtf8(proxy)));
+          return;
+        }
+
+        if (method == "launchInstaller" && args) {
+          bool ok = false;
+          std::string path = GetString(*args, "path");
+          std::wstring wpath = Utf8ToWide(path);
+          if (wpath.size() >= 4) {
+            auto lower_ascii = [](wchar_t c) -> wchar_t {
+              return (c >= L'A' && c <= L'Z') ? static_cast<wchar_t>(c + 32) : c;
+            };
+            size_t len = wpath.size();
+            bool is_exe = lower_ascii(wpath[len - 4]) == L'.' &&
+                          lower_ascii(wpath[len - 3]) == L'e' &&
+                          lower_ascii(wpath[len - 2]) == L'x' &&
+                          lower_ascii(wpath[len - 1]) == L'e';
+            DWORD attrs = GetFileAttributesW(wpath.c_str());
+            if (is_exe && attrs != INVALID_FILE_ATTRIBUTES &&
+                (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+              HINSTANCE h = ShellExecuteW(raw->hwnd, L"open", wpath.c_str(),
+                                          nullptr, nullptr, SW_SHOWNORMAL);
+              ok = reinterpret_cast<intptr_t>(h) > 32;
+            }
+          }
+          result->Success(flutter::EncodableValue(ok));
+          return;
+        }
+
         if (method == "revealFile" && args) {
           auto it = args->find(flutter::EncodableValue("path"));
           if (it != args->end()) {

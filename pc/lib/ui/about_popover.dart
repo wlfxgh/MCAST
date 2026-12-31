@@ -8,6 +8,8 @@ class AboutPopover extends StatefulWidget {
     required this.onClose,
     required this.onOpenReleases,
     required this.onExportLogs,
+    this.getSystemProxy,
+    this.onUpdateFound,
   });
 
   static const double width = 264.0;
@@ -16,6 +18,8 @@ class AboutPopover extends StatefulWidget {
   final VoidCallback onClose;
   final ValueChanged<String> onOpenReleases;
   final Future<String?> Function() onExportLogs;
+  final Future<String?> Function()? getSystemProxy;
+  final ValueChanged<McastUpdateResult>? onUpdateFound;
 
   @override
   State<AboutPopover> createState() => _AboutPopoverState();
@@ -34,12 +38,16 @@ class _AboutPopoverState extends State<AboutPopover> {
       _checking = true;
       _update = null;
     });
-    final res = await McastUpdateChecker.checkLatest();
+    final proxy = await widget.getSystemProxy?.call();
+    final res = await McastUpdateChecker.checkLatest(systemProxy: proxy);
     if (!mounted) return;
     setState(() {
       _checking = false;
       _update = res;
     });
+    if (res.status == McastUpdateStatus.hasUpdate) {
+      widget.onUpdateFound?.call(res);
+    }
   }
 
   Future<void> _exportLogs() async {
@@ -173,7 +181,13 @@ class _AboutPopoverState extends State<AboutPopover> {
                   const SizedBox(height: 12),
                   TactilePress(
                     scale: 0.96,
-                    onTap: () => widget.onOpenReleases(releaseUrl),
+                    onTap: () {
+                      if (hasNew && widget.onUpdateFound != null) {
+                        widget.onUpdateFound!(_update!);
+                      } else {
+                        widget.onOpenReleases(releaseUrl);
+                      }
+                    },
                     child: ChamferPanel(
                       height: 40,
                       cut: 9,

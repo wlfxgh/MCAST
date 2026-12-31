@@ -188,6 +188,7 @@ class _PcShellPageState extends State<PcShellPage> {
   bool _fsRightVisible = false;
   Timer? _fsTopHideTimer;
   Timer? _fsRightHideTimer;
+  McastUpdateResult? _pendingUpdate;
   int _lastVideoW = 0;
   int _lastVideoH = 0;
   int _quarterTurns = 0;
@@ -302,6 +303,70 @@ class _PcShellPageState extends State<PcShellPage> {
     try {
       await _winChannel.invokeMethod('openUrl', {'url': url});
     } catch (_) {}
+  }
+
+  Future<String?> _getSystemProxy() async {
+    try {
+      return await _winChannel.invokeMethod<String>('getSystemProxy');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _getUpdateDownloadDir() async {
+    try {
+      return await _winChannel.invokeMethod<String>('getUpdateDownloadDir');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> _launchInstaller(String path) async {
+    try {
+      final ok = await _winChannel.invokeMethod<bool>('launchInstaller', {'path': path});
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _revealFile(String path) async {
+    try {
+      await _winChannel.invokeMethod('revealFile', {'path': path});
+    } catch (_) {}
+  }
+
+  Widget _buildUpdateOverlay(double width, double height) {
+    final update = _pendingUpdate;
+    if (update == null) return const SizedBox.shrink();
+    return Positioned(
+      left: 0,
+      top: 0,
+      width: width,
+      height: height,
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: 0.45),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 340),
+              child: McastUpdateDialog(
+                key: ValueKey('pc-update-${update.latestTag}'),
+                result: update,
+                isWindows: true,
+                getDownloadDir: _getUpdateDownloadDir,
+                getSystemProxy: _getSystemProxy,
+                onInstall: _launchInstaller,
+                onRevealFile: _revealFile,
+                onOpenBrowser: _openUrl,
+                onClose: () => setState(() => _pendingUpdate = null),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<String?> _exportLogs() async {
@@ -1074,6 +1139,8 @@ class _PcShellPageState extends State<PcShellPage> {
           onClose: () => _togglePanel(_SidePanel.about),
           onOpenReleases: (url) => _openUrl(url),
           onExportLogs: _exportLogs,
+          getSystemProxy: _getSystemProxy,
+          onUpdateFound: (res) => setState(() => _pendingUpdate = res),
         );
       case _SidePanel.none:
         popoverChild = const SizedBox.shrink(key: ValueKey('none'));
@@ -1303,6 +1370,7 @@ class _PcShellPageState extends State<PcShellPage> {
                   ),
                 ),
               ),
+            if (_pendingUpdate != null) _buildUpdateOverlay(_viewportW, _viewportH),
           ],
         ),
       );
@@ -1391,6 +1459,7 @@ class _PcShellPageState extends State<PcShellPage> {
                   ),
                 ),
               ),
+            if (_pendingUpdate != null) _buildUpdateOverlay(frameW, _viewportH),
           ],
         ),
       );
@@ -1468,6 +1537,7 @@ class _PcShellPageState extends State<PcShellPage> {
             top: 0,
             child: switcher,
           ),
+          if (_pendingUpdate != null) _buildUpdateOverlay(_frameW, _frameH),
         ],
       ),
     );

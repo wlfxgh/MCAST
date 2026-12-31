@@ -614,6 +614,29 @@ class _MobileHomePageState extends State<MobileHomePage> {
     );
   }
 
+  Future<void> _showUpdateDialog(McastUpdateResult result) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dCtx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: McastUpdateDialog(
+          key: ValueKey('mobile-update-${result.latestTag}'),
+          result: result,
+          isWindows: false,
+          getDownloadDir: () => _method.invokeMethod<String>('getUpdateDownloadDir'),
+          onInstall: (path) async {
+            final res = await _method.invokeMethod<String>('installApk', {'path': path});
+            return res == 'ok' || res == 'needs_permission';
+          },
+          onOpenBrowser: (url) => _method.invokeMethod('openUrl', {'url': url}),
+          onClose: () => Navigator.of(dCtx).pop(),
+        ),
+      ),
+    );
+  }
+
   void _showAboutDialog() {
     bool checking = false;
     McastUpdateResult? updateResult;
@@ -710,10 +733,13 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         const SizedBox(height: 16),
                         TactilePress(
                           scale: 0.96,
-                          onTap: () => _method.invokeMethod(
-                            'openUrl',
-                            {'url': releaseUrl},
-                          ),
+                          onTap: () {
+                            if (hasNew) {
+                              _showUpdateDialog(updateResult!);
+                            } else {
+                              _method.invokeMethod('openUrl', {'url': releaseUrl});
+                            }
+                          },
                           child: ChamferPanel(
                             key: const ValueKey('mobile-open-releases'),
                             height: 46,
@@ -751,6 +777,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
                               checking = false;
                               updateResult = res;
                             });
+                            if (res.status == McastUpdateStatus.hasUpdate && mounted) {
+                              _showUpdateDialog(res);
+                            }
                           },
                           child: Container(
                             key: const ValueKey('mobile-check-update-btn'),

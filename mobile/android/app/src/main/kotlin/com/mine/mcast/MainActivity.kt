@@ -11,6 +11,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -39,6 +40,7 @@ class MainActivity : FlutterActivity() {
     private var askedOptional = false
     private var pendingAction: String? = null
     private var pendingFileOnly = false
+    private var pendingInstallPath: String? = null
 
     private fun prefs() = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
     private fun savedMode(): Int = prefs().getInt(KEY_MODE, 0).coerceIn(0, 2)
@@ -270,8 +272,66 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
+                "getUpdateDownloadDir" -> {
+                    val dir = File(cacheDir, "updates").apply { mkdirs() }
+                    dir.listFiles()?.forEach { f ->
+                        if (f.isFile && f.name.endsWith(".part", ignoreCase = true)) {
+                            try { f.delete() } catch (_: Throwable) {}
+                        }
+                    }
+                    result.success(dir.absolutePath)
+                }
+                "installApk" -> {
+                    val rawPath = call.argument<String>("path") ?: ""
+                    val updatesRoot = File(cacheDir, "updates").canonicalPath + File.separator
+                    val file = File(rawPath)
+                    val valid = rawPath.isNotEmpty() &&
+                        file.exists() &&
+                        file.isFile &&
+                        file.name.endsWith(".apk", ignoreCase = true) &&
+                        try { file.canonicalPath.startsWith(updatesRoot) } catch (_: Throwable) { false }
+                    if (!valid) {
+                        result.success("error")
+                    } else if (!packageManager.canRequestPackageInstalls()) {
+                        pendingInstallPath = file.absolutePath
+                        showToast(
+                            L10n.pick(
+                                isEn(),
+                                "请允许 MCAST 安装未知应用，授权后返回即可安装",
+                                "Allow MCAST to install unknown apps, then return to install",
+                            ),
+                            long = true,
+                        )
+                        try {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName"),
+                                )
+                            )
+                        } catch (_: Throwable) {}
+                        result.success("needs_permission")
+                    } else {
+                        result.success(if (launchApkInstaller(file)) "ok" else "error")
+                    }
+                }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun launchApkInstaller(file: File): Boolean {
+        return try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+            true
+        } catch (t: Throwable) {
+            AppLog.e("mcast", "launchApkInstaller failed", t)
+            false
         }
     }
 
@@ -281,6 +341,14 @@ class MainActivity : FlutterActivity() {
         CastService.language = savedLanguage()
         CastService.listener = ::emitState
         emitState()
+        val p = pendingInstallPath
+        if (p != null && packageManager.canRequestPackageInstalls()) {
+            pendingInstallPath = null
+            val f = File(p)
+            if (f.exists() && f.isFile) {
+                launchApkInstaller(f)
+            }
+        }
     }
 
     override fun onPause() {

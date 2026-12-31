@@ -75,6 +75,27 @@ class McastStrings {
   String downloadUpdate(String tag) => en ? 'Download $tag' : '前往下载 $tag';
   String get updateCheckFailed =>
       en ? 'Update check failed. Check network.' : '检查更新失败，请检查网络后重试';
+  String get updateDialogTitle => en ? 'Update Available' : '发现新版本';
+  String updatePromptBody(String tag) => en
+      ? 'A new version ($tag) is available. Download and install now?'
+      : '检测到新版本 $tag，是否立即下载并安装？';
+  String get updateDownloadNow => en ? 'Download Now' : '立即下载';
+  String get updateLater => en ? 'Later' : '暂不更新';
+  String get updateOpenBrowser => en ? 'Open in Browser' : '改用浏览器下载';
+  String get updateDownloading => en ? 'Downloading update...' : '正在下载新版本...';
+  String get updateCancelDownload => en ? 'Cancel Download' : '取消下载';
+  String get updateCanceled => en ? 'Download canceled' : '已取消下载';
+  String get updateDownloadDone =>
+      en ? 'Download complete. Ready to install.' : '下载完成，可立即安装';
+  String get updateInstallNow => en ? 'Install Now' : '立即安装';
+  String get updateShowInFolder => en ? 'Show in Folder' : '打开目录';
+  String get updateDownloadFailed => en
+      ? 'Download failed. Check your network or download in browser.'
+      : '下载失败，请检查网络或改用浏览器下载';
+  String get updateRetry => en ? 'Retry' : '重试';
+  String get updateInstallFailed => en
+      ? 'Could not launch installer. Open folder or browser instead.'
+      : '无法启动安装程序，请打开目录手动安装';
   String get exportLogs => en ? 'Export Recent Logs' : '打包最近日志';
   String get exportingLogs => en ? 'Exporting logs...' : '正在打包日志...';
   String logsExported(String name) => en ? 'Exported: $name' : '已打包：$name';
