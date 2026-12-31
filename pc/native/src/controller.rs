@@ -90,7 +90,12 @@ pub struct PcSnapshot {
     pub always_on_top: bool,
     pub swap_nav_keys: bool,
     pub close_to_tray: bool,
+    pub remember_window_size: bool,
+    pub window_idle_w: u16,
+    pub window_idle_h: u16,
+    pub window_live_long: u16,
     pub theme_mode: u8,
+    pub theme_style: u8,
     pub language: u8,
     pub resolution: u16,
     pub transport_mode: u8,
@@ -145,7 +150,12 @@ impl Default for PcSnapshot {
             always_on_top: s.always_on_top,
             swap_nav_keys: s.swap_nav_keys,
             close_to_tray: s.close_to_tray,
+            remember_window_size: s.remember_window_size,
+            window_idle_w: s.window_idle_w,
+            window_idle_h: s.window_idle_h,
+            window_live_long: s.window_live_long,
             theme_mode: s.theme_mode,
+            theme_style: s.theme_style,
             language: s.language,
             resolution: s.resolution,
             transport_mode: s.transport_mode,
@@ -235,7 +245,7 @@ impl PcSnapshot {
                 "{{",
                 "\"phase\":{},\"status\":{},\"pairingCode\":{},\"gpuName\":{},",
                 "\"streaming\":{},\"videoW\":{},\"videoH\":{},",
-                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"closeToTray\":{},\"themeMode\":{},\"language\":{},\"resolution\":{},",
+                "\"options\":{},\"alwaysOnTop\":{},\"swapNavKeys\":{},\"closeToTray\":{},\"rememberWindowSize\":{},\"windowIdleW\":{},\"windowIdleH\":{},\"windowLiveLong\":{},\"themeMode\":{},\"themeStyle\":{},\"language\":{},\"resolution\":{},",
                 "\"transportMode\":{},\"fileOnly\":{},\"localIps\":[{}],\"peerIp\":{},",
                 "\"hotspotActive\":{},\"hotspotBusy\":{},\"hotspotSsid\":{},\"hotspotPass\":{},\"hotspotIp\":{},\"hotspotError\":{},",
                 "\"linkFreq\":{},\"phoneStaFreq\":{},\"linkOwner\":{},\"channelTarget\":{},\"notice\":{},",
@@ -257,7 +267,12 @@ impl PcSnapshot {
             self.always_on_top,
             self.swap_nav_keys,
             self.close_to_tray,
+            self.remember_window_size,
+            self.window_idle_w,
+            self.window_idle_h,
+            self.window_live_long,
             self.theme_mode,
+            self.theme_style,
             self.language,
             self.resolution,
             self.transport_mode,
@@ -503,7 +518,12 @@ impl PcController {
             transport_mode: snap.transport_mode,
             file_only: snap.file_only,
             close_to_tray: snap.close_to_tray,
+            remember_window_size: snap.remember_window_size,
+            window_idle_w: snap.window_idle_w,
+            window_idle_h: snap.window_idle_h,
+            window_live_long: snap.window_live_long,
             theme_mode: snap.theme_mode,
+            theme_style: snap.theme_style,
             language: snap.language,
         });
     }
@@ -542,10 +562,52 @@ impl PcController {
         st.notify();
     }
 
+    pub fn set_remember_window_size(&self, on: bool) {
+        let mut st = self.state.lock().unwrap();
+        st.snap.remember_window_size = on;
+        Self::save_settings(&st.snap);
+        st.notify();
+    }
+
+    pub fn set_window_idle_size(&self, w: u16, h: u16) {
+        let nw = settings::normalize_window_idle_w(w);
+        let nh = settings::normalize_window_idle_h(h);
+        let mut st = self.state.lock().unwrap();
+        st.snap.window_idle_w = nw;
+        st.snap.window_idle_h = nh;
+        Self::save_settings(&st.snap);
+        st.notify();
+    }
+
+    pub fn set_window_live_long(&self, long_edge: u16) {
+        let val = settings::normalize_window_live_long(long_edge);
+        let mut st = self.state.lock().unwrap();
+        st.snap.window_live_long = val;
+        Self::save_settings(&st.snap);
+        st.notify();
+    }
+
+    pub fn reset_window_size(&self) {
+        let mut st = self.state.lock().unwrap();
+        st.snap.window_idle_w = 0;
+        st.snap.window_idle_h = 0;
+        st.snap.window_live_long = 0;
+        Self::save_settings(&st.snap);
+        st.notify();
+    }
+
     pub fn set_theme_mode(&self, next_mode: u8) {
         let val = settings::normalize_theme_mode(next_mode);
         let mut st = self.state.lock().unwrap();
         st.snap.theme_mode = val;
+        Self::save_settings(&st.snap);
+        st.notify();
+    }
+
+    pub fn set_theme_style(&self, next_style: u8) {
+        let val = settings::normalize_theme_style(next_style);
+        let mut st = self.state.lock().unwrap();
+        st.snap.theme_style = val;
         Self::save_settings(&st.snap);
         st.notify();
     }

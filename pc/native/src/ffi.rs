@@ -136,9 +136,54 @@ pub unsafe extern "C" fn mcast_pc_set_close_to_tray(ptr: *mut PcController, on: 
 /// # Safety
 /// `ptr` must be valid.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_set_remember_window_size(ptr: *mut PcController, on: bool) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.set_remember_window_size(on);
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_set_window_idle_size(ptr: *mut PcController, w: u16, h: u16) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.set_window_idle_size(w, h);
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_set_window_live_long(ptr: *mut PcController, long_edge: u16) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.set_window_live_long(long_edge);
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_reset_window_size(ptr: *mut PcController) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.reset_window_size();
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn mcast_pc_set_theme_mode(ptr: *mut PcController, mode: u8) {
     if let Some(c) = unsafe { ptr.as_ref() } {
         c.set_theme_mode(mode);
+    }
+}
+
+/// # Safety
+/// `ptr` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcast_pc_set_theme_style(ptr: *mut PcController, style: u8) {
+    if let Some(c) = unsafe { ptr.as_ref() } {
+        c.set_theme_style(style);
     }
 }
 

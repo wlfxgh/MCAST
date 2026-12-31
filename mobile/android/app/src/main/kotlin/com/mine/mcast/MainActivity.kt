@@ -26,6 +26,7 @@ class MainActivity : FlutterActivity() {
         private const val KEY_MODE = "transportMode"
         private const val KEY_MANUAL_IP = "manualIp"
         private const val KEY_THEME_MODE = "themeMode"
+        private const val KEY_THEME_STYLE = "themeStyle"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_ASKED_PERMS = "askedPerms"
         private const val REQ_PERMISSIONS = 1
@@ -43,6 +44,7 @@ class MainActivity : FlutterActivity() {
     private fun savedMode(): Int = prefs().getInt(KEY_MODE, 0).coerceIn(0, 2)
     private fun savedManualIp(): String = prefs().getString(KEY_MANUAL_IP, "") ?: ""
     private fun savedThemeMode(): Int = prefs().getInt(KEY_THEME_MODE, 0).coerceIn(0, 2)
+    private fun savedThemeStyle(): Int = prefs().getInt(KEY_THEME_STYLE, 0).coerceIn(0, 1)
     private fun savedLanguage(): Int = prefs().getInt(KEY_LANGUAGE, 0).coerceIn(0, 2)
     private fun isEn(): Boolean = L10n.isEnglish(savedLanguage())
 
@@ -202,6 +204,12 @@ class MainActivity : FlutterActivity() {
                     emitState()
                     result.success(null)
                 }
+                "setThemeStyle" -> {
+                    val ts = (call.argument<Int>("style") ?: 0).coerceIn(0, 1)
+                    prefs().edit().putInt(KEY_THEME_STYLE, ts).apply()
+                    emitState()
+                    result.success(null)
+                }
                 "setLanguage" -> {
                     val lang = (call.argument<Int>("lang") ?: 0).coerceIn(0, 2)
                     prefs().edit().putInt(KEY_LANGUAGE, lang).apply()
@@ -301,6 +309,7 @@ class MainActivity : FlutterActivity() {
             "transportMode" to savedMode(),
             "manualIp" to savedManualIp(),
             "themeMode" to savedThemeMode(),
+            "themeStyle" to savedThemeStyle(),
             "language" to savedLanguage(),
             "hotspotActive" to CastService.hotspotActive,
             "hotspotSsid" to CastService.hotspotSsid,

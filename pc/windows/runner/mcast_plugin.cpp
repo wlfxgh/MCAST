@@ -11,6 +11,7 @@
 #include <shlobj.h>
 
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -43,6 +44,21 @@ struct McastPluginState {
   bool force_close = false;
   bool tray_added = false;
   bool is_english = false;
+  bool is_landscape = false;
+  bool has_portrait_pos = false;
+  int portrait_x = 0;
+  int portrait_y = 0;
+  bool moved_in_landscape = false;
+  int last_frame_w = 0;
+  int last_frame_h = 0;
+  bool in_size_move = false;
+  int size_move_start_x = 0;
+  int size_move_start_y = 0;
+  bool always_on_top = false;
+  int window_mode = 0;  // 0 = normal, 1 = maximized, 2 = fullscreen
+  bool has_normal_pos = false;
+  int normal_x = 0;
+  int normal_y = 0;
   HICON tray_icon = nullptr;
   UINT taskbar_created_msg = 0;
 
@@ -244,6 +260,13 @@ int64_t GetInt64(const flutter::EncodableMap& map, const char* key, int64_t fall
   return fallback;
 }
 
+std::string GetString(const flutter::EncodableMap& map, const char* key) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return std::string();
+  if (auto* s = std::get_if<std::string>(&it->second)) return *s;
+  return std::string();
+}
+
 std::string WideToUtf8(const std::wstring& w) {
   if (w.empty()) return std::string();
   int need = WideCharToMultiByte(CP_UTF8, 0, w.c_str(),
@@ -422,17 +445,37 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
         }
 
         if (method == "startDrag") {
+          if (raw->window_mode != 0) {
+            result->Success();
+            return;
+          }
+          RECT before{};
+          GetWindowRect(raw->hwnd, &before);
           ReleaseCapture();
           SendMessage(raw->hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          RECT after{};
+          GetWindowRect(raw->hwnd, &after);
+          if (raw->is_landscape &&
+              (std::abs(after.left - before.left) > 2 ||
+               std::abs(after.top - before.top) > 2)) {
+            raw->moved_in_landscape = true;
+          }
           result->Success();
           return;
         }
 
         if (method == "setBounds" && args) {
+          if (raw->window_mode != 0) {
+            result->Success();
+            return;
+          }
           UINT dpi = GetDpiForWindow(raw->hwnd);
           double scale = dpi / 96.0;
           int w = static_cast<int>(GetInt(*args, "w", 520) * scale + 0.5);
           int h = static_cast<int>(GetInt(*args, "h", 860) * scale + 0.5);
+          int frame_w = static_cast<int>(GetInt(*args, "frameW", GetInt(*args, "w", 520)) * scale + 0.5);
+          int frame_h = static_cast<int>(GetInt(*args, "frameH", GetInt(*args, "h", 860)) * scale + 0.5);
+          std::string orient = GetString(*args, "orientation");
           bool center = GetBool(*args, "center", false);
           HMONITOR mon = MonitorFromWindow(raw->hwnd, MONITOR_DEFAULTTONEAREST);
           MONITORINFO mi{};
@@ -442,23 +485,106 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
           int workH = mi.rcWork.bottom - mi.rcWork.top;
           if (w > workW) w = workW;
           if (h > workH) h = workH;
+
+          if (IsIconic(raw->hwnd)) {
+            WINDOWPLACEMENT wp{};
+            wp.length = sizeof(wp);
+            if (GetWindowPlacement(raw->hwnd, &wp)) {
+              wp.rcNormalPosition.right = wp.rcNormalPosition.left + w;
+              wp.rcNormalPosition.bottom = wp.rcNormalPosition.top + h;
+              SetWindowPlacement(raw->hwnd, &wp);
+            }
+            raw->last_frame_w = frame_w;
+            raw->last_frame_h = frame_h;
+            if (orient == "landscape") {
+              raw->is_landscape = true;
+            } else if (orient == "portrait" || orient == "idle") {
+              raw->is_landscape = false;
+            }
+            result->Success();
+            return;
+          }
+
+          RECT cur{};
+          GetWindowRect(raw->hwnd, &cur);
           int x = 0;
           int y = 0;
+          MONITORINFO target_mi = mi;
           if (center) {
             x = mi.rcWork.left + (workW - w) / 2;
             y = mi.rcWork.top + (workH - h) / 2;
+            if (!orient.empty()) {
+              raw->is_landscape = (orient == "landscape");
+              raw->has_portrait_pos = false;
+              raw->moved_in_landscape = false;
+            }
+          } else if (orient == "landscape" && !raw->is_landscape) {
+            raw->portrait_x = cur.left;
+            raw->portrait_y = cur.top;
+            raw->has_portrait_pos = true;
+            raw->moved_in_landscape = false;
+            int prev_fw = raw->last_frame_w > 0 ? raw->last_frame_w : (cur.right - cur.left);
+            int prev_fh = raw->last_frame_h > 0 ? raw->last_frame_h : (cur.bottom - cur.top);
+            int cx = cur.left + prev_fw / 2;
+            int cy = cur.top + prev_fh / 2;
+            x = cx - frame_w / 2;
+            y = cy - frame_h / 2;
+            if (x + w > target_mi.rcWork.right) x = target_mi.rcWork.right - w;
+            if (x < target_mi.rcWork.left) x = target_mi.rcWork.left;
+            if (y + h > target_mi.rcWork.bottom) y = target_mi.rcWork.bottom - h;
+            if (y < target_mi.rcWork.top) y = target_mi.rcWork.top;
+            raw->is_landscape = true;
+          } else if ((orient == "portrait" || orient == "idle") && raw->is_landscape) {
+            if (raw->has_portrait_pos && !raw->moved_in_landscape) {
+              x = raw->portrait_x;
+              y = raw->portrait_y;
+              POINT pt{x + w / 2, y + h / 2};
+              HMONITOR mon_p = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+              MONITORINFO restored_mi{};
+              restored_mi.cbSize = sizeof(restored_mi);
+              if (GetMonitorInfo(mon_p, &restored_mi)) {
+                target_mi = restored_mi;
+              }
+              int targetW = target_mi.rcWork.right - target_mi.rcWork.left;
+              int targetH = target_mi.rcWork.bottom - target_mi.rcWork.top;
+              if (w > targetW) w = targetW;
+              if (h > targetH) h = targetH;
+              if (x + w > target_mi.rcWork.right) x = target_mi.rcWork.right - w;
+              if (x < target_mi.rcWork.left) x = target_mi.rcWork.left;
+              if (y + h > target_mi.rcWork.bottom) y = target_mi.rcWork.bottom - h;
+              if (y < target_mi.rcWork.top) y = target_mi.rcWork.top;
+            } else {
+              int prev_fw = raw->last_frame_w > 0 ? raw->last_frame_w : (cur.right - cur.left);
+              int prev_fh = raw->last_frame_h > 0 ? raw->last_frame_h : (cur.bottom - cur.top);
+              int cx = cur.left + prev_fw / 2;
+              int cy = cur.top + prev_fh / 2;
+              x = cx - frame_w / 2;
+              y = cy - frame_h / 2;
+              if (x + w > target_mi.rcWork.right) x = target_mi.rcWork.right - w;
+              if (x < target_mi.rcWork.left) x = target_mi.rcWork.left;
+              if (y + h > target_mi.rcWork.bottom) y = target_mi.rcWork.bottom - h;
+              if (y < target_mi.rcWork.top) y = target_mi.rcWork.top;
+            }
+            raw->is_landscape = false;
+            raw->has_portrait_pos = false;
+            raw->moved_in_landscape = false;
           } else {
-            RECT cur{};
-            GetWindowRect(raw->hwnd, &cur);
             x = cur.left;
             y = cur.top;
-            if (x + w > mi.rcWork.right) x = mi.rcWork.right - w;
-            if (x < mi.rcWork.left) x = mi.rcWork.left;
-            if (y + h > mi.rcWork.bottom) y = mi.rcWork.bottom - h;
-            if (y < mi.rcWork.top) y = mi.rcWork.top;
+            if (x + w > target_mi.rcWork.right) x = target_mi.rcWork.right - w;
+            if (x < target_mi.rcWork.left) x = target_mi.rcWork.left;
+            if (y + h > target_mi.rcWork.bottom) y = target_mi.rcWork.bottom - h;
+            if (y < target_mi.rcWork.top) y = target_mi.rcWork.top;
+            if (orient == "idle" || orient == "portrait") {
+              raw->is_landscape = false;
+            } else if (orient == "landscape") {
+              raw->is_landscape = true;
+            }
           }
           SetWindowPos(raw->hwnd, nullptr, x, y, w, h,
                        SWP_NOZORDER | SWP_NOACTIVATE);
+          raw->last_frame_w = frame_w;
+          raw->last_frame_h = frame_h;
           result->Success();
           return;
         }
@@ -491,8 +617,212 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
           return;
         }
 
+        if (method == "getResizeContext") {
+          POINT pt{};
+          GetCursorPos(&pt);
+          RECT rc{};
+          GetWindowRect(raw->hwnd, &rc);
+          UINT dpi = GetDpiForWindow(raw->hwnd);
+          double scale = dpi / 96.0;
+          HMONITOR mon = MonitorFromWindow(raw->hwnd, MONITOR_DEFAULTTONEAREST);
+          MONITORINFO mi{};
+          mi.cbSize = sizeof(mi);
+          GetMonitorInfo(mon, &mi);
+          flutter::EncodableMap map;
+          map[flutter::EncodableValue("cursorX")] =
+              flutter::EncodableValue(static_cast<int>(pt.x));
+          map[flutter::EncodableValue("cursorY")] =
+              flutter::EncodableValue(static_cast<int>(pt.y));
+          map[flutter::EncodableValue("winX")] =
+              flutter::EncodableValue(static_cast<int>(rc.left));
+          map[flutter::EncodableValue("winY")] =
+              flutter::EncodableValue(static_cast<int>(rc.top));
+          map[flutter::EncodableValue("scale")] =
+              flutter::EncodableValue(scale);
+          map[flutter::EncodableValue("workLeft")] =
+              flutter::EncodableValue(static_cast<int>(mi.rcWork.left));
+          map[flutter::EncodableValue("workTop")] =
+              flutter::EncodableValue(static_cast<int>(mi.rcWork.top));
+          map[flutter::EncodableValue("workRight")] =
+              flutter::EncodableValue(static_cast<int>(mi.rcWork.right));
+          map[flutter::EncodableValue("workBottom")] =
+              flutter::EncodableValue(static_cast<int>(mi.rcWork.bottom));
+          result->Success(flutter::EncodableValue(map));
+          return;
+        }
+
+        if (method == "getCursorPos") {
+          POINT pt{};
+          GetCursorPos(&pt);
+          flutter::EncodableMap map;
+          map[flutter::EncodableValue("x")] =
+              flutter::EncodableValue(static_cast<int>(pt.x));
+          map[flutter::EncodableValue("y")] =
+              flutter::EncodableValue(static_cast<int>(pt.y));
+          result->Success(flutter::EncodableValue(map));
+          return;
+        }
+
+        if (method == "setExactFrame" && args) {
+          if (raw->window_mode != 0 || IsIconic(raw->hwnd)) {
+            result->Success();
+            return;
+          }
+          UINT dpi = GetDpiForWindow(raw->hwnd);
+          double scale = dpi / 96.0;
+          int x = GetInt(*args, "x", 0);
+          int y = GetInt(*args, "y", 0);
+          int w_phys = static_cast<int>(GetInt(*args, "w", 520) * scale + 0.5);
+          int h_phys = static_cast<int>(GetInt(*args, "h", 620) * scale + 0.5);
+          int frame_w_phys = static_cast<int>(
+              GetInt(*args, "frameW", GetInt(*args, "w", 520)) * scale + 0.5);
+          int frame_h_phys = static_cast<int>(
+              GetInt(*args, "frameH", GetInt(*args, "h", 620)) * scale + 0.5);
+          HMONITOR mon = MonitorFromWindow(raw->hwnd, MONITOR_DEFAULTTONEAREST);
+          MONITORINFO mi{};
+          mi.cbSize = sizeof(mi);
+          GetMonitorInfo(mon, &mi);
+          int workW = mi.rcWork.right - mi.rcWork.left;
+          int workH = mi.rcWork.bottom - mi.rcWork.top;
+          if (w_phys > workW) w_phys = workW;
+          if (h_phys > workH) h_phys = workH;
+          if (x + w_phys > mi.rcWork.right) x = mi.rcWork.right - w_phys;
+          if (x < mi.rcWork.left) x = mi.rcWork.left;
+          if (y + h_phys > mi.rcWork.bottom) y = mi.rcWork.bottom - h_phys;
+          if (y < mi.rcWork.top) y = mi.rcWork.top;
+          SetWindowPos(raw->hwnd, nullptr, x, y, w_phys, h_phys,
+                       SWP_NOZORDER | SWP_NOACTIVATE);
+          ApplyRegions(raw->hwnd, *args);
+          raw->last_frame_w = frame_w_phys;
+          raw->last_frame_h = frame_h_phys;
+          result->Success();
+          return;
+        }
+
+        if (method == "setWindowMode" && args) {
+          std::string mode = GetString(*args, "mode");
+          HMONITOR mon = MonitorFromWindow(raw->hwnd, MONITOR_DEFAULTTONEAREST);
+          MONITORINFO mi{};
+          mi.cbSize = sizeof(mi);
+          GetMonitorInfo(mon, &mi);
+          UINT dpi = GetDpiForWindow(raw->hwnd);
+          double scale = dpi / 96.0;
+
+          if (mode == "maximized") {
+            if (raw->window_mode == 0 && !IsIconic(raw->hwnd)) {
+              RECT cur{};
+              GetWindowRect(raw->hwnd, &cur);
+              raw->normal_x = cur.left;
+              raw->normal_y = cur.top;
+              raw->has_normal_pos = true;
+            }
+            SetWindowRgn(raw->hwnd, nullptr, TRUE);
+            int workW = mi.rcWork.right - mi.rcWork.left;
+            int workH = mi.rcWork.bottom - mi.rcWork.top;
+            SetWindowPos(raw->hwnd,
+                         raw->always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
+                         mi.rcWork.left, mi.rcWork.top, workW, workH,
+                         SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            raw->window_mode = 1;
+            flutter::EncodableMap map;
+            map[flutter::EncodableValue("w")] =
+                flutter::EncodableValue(workW / scale);
+            map[flutter::EncodableValue("h")] =
+                flutter::EncodableValue(workH / scale);
+            result->Success(flutter::EncodableValue(map));
+            return;
+          }
+
+          if (mode == "fullscreen") {
+            if (raw->window_mode == 0 && !IsIconic(raw->hwnd)) {
+              RECT cur{};
+              GetWindowRect(raw->hwnd, &cur);
+              raw->normal_x = cur.left;
+              raw->normal_y = cur.top;
+              raw->has_normal_pos = true;
+            }
+            SetWindowRgn(raw->hwnd, nullptr, TRUE);
+            int monW = mi.rcMonitor.right - mi.rcMonitor.left;
+            int monH = mi.rcMonitor.bottom - mi.rcMonitor.top;
+            SetWindowPos(raw->hwnd,
+                         raw->always_on_top ? HWND_TOPMOST : HWND_TOP,
+                         mi.rcMonitor.left, mi.rcMonitor.top, monW, monH,
+                         SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            raw->window_mode = 2;
+            flutter::EncodableMap map;
+            map[flutter::EncodableValue("w")] =
+                flutter::EncodableValue(monW / scale);
+            map[flutter::EncodableValue("h")] =
+                flutter::EncodableValue(monH / scale);
+            result->Success(flutter::EncodableValue(map));
+            return;
+          }
+
+          if (mode == "normal") {
+            int w = static_cast<int>(GetInt(*args, "w", 520) * scale + 0.5);
+            int h = static_cast<int>(GetInt(*args, "h", 620) * scale + 0.5);
+            int frame_w = static_cast<int>(
+                GetInt(*args, "frameW", GetInt(*args, "w", 520)) * scale + 0.5);
+            int frame_h = static_cast<int>(
+                GetInt(*args, "frameH", GetInt(*args, "h", 620)) * scale + 0.5);
+            std::string orient = GetString(*args, "orientation");
+            int x = 0;
+            int y = 0;
+            if ((orient == "portrait" || orient == "idle") &&
+                raw->has_portrait_pos && !raw->moved_in_landscape) {
+              x = raw->portrait_x;
+              y = raw->portrait_y;
+              raw->has_portrait_pos = false;
+              raw->moved_in_landscape = false;
+            } else if (raw->has_normal_pos) {
+              x = raw->normal_x;
+              y = raw->normal_y;
+            } else {
+              int workW = mi.rcWork.right - mi.rcWork.left;
+              int workH = mi.rcWork.bottom - mi.rcWork.top;
+              x = mi.rcWork.left + (workW - w) / 2;
+              y = mi.rcWork.top + (workH - h) / 2;
+            }
+            POINT pt{x + w / 2, y + h / 2};
+            HMONITOR mon_p = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO target_mi = mi;
+            MONITORINFO resolved_mi{};
+            resolved_mi.cbSize = sizeof(resolved_mi);
+            if (GetMonitorInfo(mon_p, &resolved_mi)) {
+              target_mi = resolved_mi;
+            }
+            int targetW = target_mi.rcWork.right - target_mi.rcWork.left;
+            int targetH = target_mi.rcWork.bottom - target_mi.rcWork.top;
+            if (w > targetW) w = targetW;
+            if (h > targetH) h = targetH;
+            if (x + w > target_mi.rcWork.right) x = target_mi.rcWork.right - w;
+            if (x < target_mi.rcWork.left) x = target_mi.rcWork.left;
+            if (y + h > target_mi.rcWork.bottom) y = target_mi.rcWork.bottom - h;
+            if (y < target_mi.rcWork.top) y = target_mi.rcWork.top;
+            SetWindowPos(raw->hwnd,
+                         raw->always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
+                         x, y, w, h, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+            ApplyRegions(raw->hwnd, *args);
+            raw->window_mode = 0;
+            raw->has_normal_pos = false;
+            raw->last_frame_w = frame_w;
+            raw->last_frame_h = frame_h;
+            if (orient == "landscape") {
+              raw->is_landscape = true;
+            } else if (orient == "portrait" || orient == "idle") {
+              raw->is_landscape = false;
+            }
+            result->Success();
+            return;
+          }
+
+          result->Success();
+          return;
+        }
+
         if (method == "setAlwaysOnTop" && args) {
           bool on = GetBool(*args, "on", false);
+          raw->always_on_top = on;
           SetWindowPos(raw->hwnd, on ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
           result->Success();
@@ -623,6 +953,29 @@ bool HandleMcastWindowMessage(HWND hwnd,
                               LPARAM lparam,
                               LRESULT* result) {
   if (!g_state || g_state->hwnd != hwnd) return false;
+
+  if (message == WM_ENTERSIZEMOVE) {
+    RECT cur{};
+    GetWindowRect(hwnd, &cur);
+    g_state->size_move_start_x = cur.left;
+    g_state->size_move_start_y = cur.top;
+    g_state->in_size_move = true;
+    return false;
+  }
+
+  if (message == WM_EXITSIZEMOVE) {
+    if (g_state->in_size_move) {
+      g_state->in_size_move = false;
+      RECT after{};
+      GetWindowRect(hwnd, &after);
+      if (g_state->is_landscape &&
+          (std::abs(after.left - g_state->size_move_start_x) > 2 ||
+           std::abs(after.top - g_state->size_move_start_y) > 2)) {
+        g_state->moved_in_landscape = true;
+      }
+    }
+    return false;
+  }
 
   if (message == WM_CLOSE) {
     if (!g_state->force_close && g_state->close_to_tray) {

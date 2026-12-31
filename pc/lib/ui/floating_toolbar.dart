@@ -16,11 +16,15 @@ class FloatingToolbar extends StatelessWidget {
     required this.onToggleFiles,
     required this.onRotateLeft,
     required this.onRotateRight,
+    required this.onToggleFullscreen,
+    required this.onResetWindowSize,
     required this.onTogglePin,
     required this.onToggleInfo,
     required this.onToggleSettings,
     required this.onToggleAbout,
     required this.onDisconnect,
+    this.isFullscreen = false,
+    this.docked = false,
   });
 
   static const double width = 52.0;
@@ -31,11 +35,15 @@ class FloatingToolbar extends StatelessWidget {
   final bool settingsOpen;
   final bool filesOpen;
   final bool aboutOpen;
+  final bool isFullscreen;
+  final bool docked;
   final VoidCallback onToggleAudio;
   final VoidCallback onPullClipboard;
   final VoidCallback onToggleFiles;
   final VoidCallback onRotateLeft;
   final VoidCallback onRotateRight;
+  final VoidCallback onToggleFullscreen;
+  final VoidCallback onResetWindowSize;
   final VoidCallback onTogglePin;
   final VoidCallback onToggleInfo;
   final VoidCallback onToggleSettings;
@@ -55,7 +63,9 @@ class FloatingToolbar extends StatelessWidget {
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: p.borderStrong, width: 1),
+        border: docked
+            ? Border(left: BorderSide(color: p.border, width: 1))
+            : Border.all(color: p.borderStrong, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -102,6 +112,21 @@ class FloatingToolbar extends StatelessWidget {
                     tooltip: t.tbRotateRight,
                     enabled: snapshot.streaming,
                     onTap: onRotateRight,
+                  ),
+                  const SizedBox(height: 6),
+                  _ToolButton(
+                    key: const ValueKey('pc-tb-fullscreen'),
+                    icon: isFullscreen ? 'fullscreen-exit' : 'fullscreen',
+                    tooltip: isFullscreen ? t.tbExitFullscreen : t.tbFullscreen,
+                    activeColor: isFullscreen ? p.deepOcean : null,
+                    onTap: onToggleFullscreen,
+                  ),
+                  const SizedBox(height: 6),
+                  _ToolButton(
+                    key: const ValueKey('pc-tb-reset-size'),
+                    icon: 'reset-size',
+                    tooltip: t.tbResetSize,
+                    onTap: onResetWindowSize,
                   ),
                   const SizedBox(height: 6),
                   _ToolButton(
@@ -173,6 +198,7 @@ class _ToolDivider extends StatelessWidget {
 
 class _ToolButton extends StatefulWidget {
   const _ToolButton({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.onTap,
@@ -209,7 +235,7 @@ class _ToolButtonState extends State<_ToolButton> {
     if (widget.activeColor != null) {
       bg = widget.activeColor!;
       borderColor = p.buttonBorderStrong;
-      iconColor = p.onAction;
+      iconColor = widget.activeColor == p.ok ? Colors.white : p.onAction;
     } else if (_hover && widget.enabled) {
       if (widget.dangerHover) {
         bg = p.danger;

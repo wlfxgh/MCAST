@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
-/// Semantic theme palette for MCAST supporting light and dark architectural surfaces.
+import '../models/mcast_state.dart';
+
+/// Semantic theme palette for MCAST supporting light, dark, and minimal architectural surfaces.
 @immutable
 class McastPalette extends ThemeExtension<McastPalette> {
   const McastPalette({
+    this.minimal = false,
     required this.bg,
     required this.surface,
     required this.surfaceSubtle,
@@ -37,6 +40,7 @@ class McastPalette extends ThemeExtension<McastPalette> {
     required this.switchKnobOff,
   });
 
+  final bool minimal;
   final Color bg;
   final Color surface;
   final Color surfaceSubtle;
@@ -137,8 +141,79 @@ class McastPalette extends ThemeExtension<McastPalette> {
     switchKnobOff: Color(0xFF9EB0C7),
   );
 
+  static const McastPalette minimalLight = McastPalette(
+    minimal: true,
+    bg: Color(0xFFFFFFFF),
+    surface: Color(0xFFFFFFFF),
+    surfaceSubtle: Color(0xFFF5F6F8),
+    surfaceHover: Color(0xFFECEDF0),
+    ink: Color(0xFF18191C),
+    border: Color(0xFFE6E8EC),
+    borderSubtle: Color(0xFFF0F1F4),
+    borderStrong: Color(0xFFD4D7DD),
+    deepOcean: Color(0xFF1F2329),
+    signalBlue: Color(0xFF343A44),
+    steelDark: Color(0xFF4B5563),
+    steelMid: Color(0xFF8E95A3),
+    steelLight: Color(0xFFF3F4F6),
+    ok: Color(0xFF0F766E),
+    okSurface: Color(0xFFEBF7F4),
+    warn: Color(0xFFB45309),
+    warnSurface: Color(0xFFFEF7E0),
+    danger: Color(0xFFDC2626),
+    textPrimary: Color(0xFF18191C),
+    textSecondary: Color(0xFF5C616B),
+    textMuted: Color(0xFF9196A1),
+    actionFill: Color(0xFF1F2329),
+    onAction: Color(0xFFFFFFFF),
+    buttonBorderStrong: Color(0xFF1F2329),
+    tooltipBg: Color(0xFF18191C),
+    tooltipFg: Color(0xFFFFFFFF),
+    coverInk: Color(0xFF18191C),
+    coverScreenBg: Color(0xFFFFFFFF),
+    grain: Color(0x00000000),
+    switchTrackOffBorder: Color(0xFFC5C9D2),
+    switchKnobOff: Color(0xFF6B7280),
+  );
+
+  static const McastPalette minimalDark = McastPalette(
+    minimal: true,
+    bg: Color(0xFF1F2023),
+    surface: Color(0xFF26272B),
+    surfaceSubtle: Color(0xFF2F3136),
+    surfaceHover: Color(0xFF383A40),
+    ink: Color(0xFFECEEF2),
+    border: Color(0xFF393B42),
+    borderSubtle: Color(0xFF2F3136),
+    borderStrong: Color(0xFF464952),
+    deepOcean: Color(0xFFE4E6EB),
+    signalBlue: Color(0xFFFFFFFF),
+    steelDark: Color(0xFF393B42),
+    steelMid: Color(0xFF8B909A),
+    steelLight: Color(0xFF2F3136),
+    ok: Color(0xFF10B981),
+    okSurface: Color(0xFF172C26),
+    warn: Color(0xFFF59E0B),
+    warnSurface: Color(0xFF312818),
+    danger: Color(0xFFEF4444),
+    textPrimary: Color(0xFFECEEF2),
+    textSecondary: Color(0xFFA6AAB3),
+    textMuted: Color(0xFF787D87),
+    actionFill: Color(0xFFE4E6EB),
+    onAction: Color(0xFF1F2023),
+    buttonBorderStrong: Color(0xFFE4E6EB),
+    tooltipBg: Color(0xFFECEEF2),
+    tooltipFg: Color(0xFF1F2023),
+    coverInk: Color(0xFF1F2023),
+    coverScreenBg: Color(0xFF1F2023),
+    grain: Color(0x00000000),
+    switchTrackOffBorder: Color(0xFF525660),
+    switchKnobOff: Color(0xFFA6AAB3),
+  );
+
   @override
   McastPalette copyWith({
+    bool? minimal,
     Color? bg,
     Color? surface,
     Color? surfaceSubtle,
@@ -172,6 +247,7 @@ class McastPalette extends ThemeExtension<McastPalette> {
     Color? switchKnobOff,
   }) {
     return McastPalette(
+      minimal: minimal ?? this.minimal,
       bg: bg ?? this.bg,
       surface: surface ?? this.surface,
       surfaceSubtle: surfaceSubtle ?? this.surfaceSubtle,
@@ -211,6 +287,7 @@ class McastPalette extends ThemeExtension<McastPalette> {
     if (other is! McastPalette) return this;
     Color lc(Color a, Color b) => Color.lerp(a, b, t) ?? a;
     return McastPalette(
+      minimal: t < 0.5 ? minimal : other.minimal,
       bg: lc(bg, other.bg),
       surface: lc(surface, other.surface),
       surfaceSubtle: lc(surfaceSubtle, other.surfaceSubtle),
@@ -372,6 +449,12 @@ ThemeData _buildTheme(Brightness brightness, McastPalette p) {
   );
 }
 
-ThemeData mcastTheme() => _buildTheme(Brightness.light, McastPalette.light);
+ThemeData mcastTheme({int style = McastThemeStyle.classic}) => _buildTheme(
+      Brightness.light,
+      style == McastThemeStyle.minimal ? McastPalette.minimalLight : McastPalette.light,
+    );
 
-ThemeData mcastDarkTheme() => _buildTheme(Brightness.dark, McastPalette.dark);
+ThemeData mcastDarkTheme({int style = McastThemeStyle.classic}) => _buildTheme(
+      Brightness.dark,
+      style == McastThemeStyle.minimal ? McastPalette.minimalDark : McastPalette.dark,
+    );

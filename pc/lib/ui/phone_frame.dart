@@ -4,6 +4,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
+enum PhoneResizeEdge { left, right, top, bottom, topLeft, bottomLeft, bottomRight }
+
 /// Main PC frame with live top-bar telemetry, whitepaper idle cover, and bottom Android nav keys.
 class PhoneFrame extends StatefulWidget {
   const PhoneFrame({
@@ -30,6 +32,12 @@ class PhoneFrame extends StatefulWidget {
     required this.onToggleHotspot,
     required this.onOpenFiles,
     this.quarterTurns = 0,
+    this.isMaximized = false,
+    this.isFullscreen = false,
+    this.onToggleMaximize,
+    this.onResizeStart,
+    this.onResizeUpdate,
+    this.onResizeEnd,
     this.toast,
     this.onToast,
   });
@@ -39,6 +47,12 @@ class PhoneFrame extends StatefulWidget {
   final double width;
   final double height;
   final int quarterTurns;
+  final bool isMaximized;
+  final bool isFullscreen;
+  final VoidCallback? onToggleMaximize;
+  final ValueChanged<PhoneResizeEdge>? onResizeStart;
+  final VoidCallback? onResizeUpdate;
+  final VoidCallback? onResizeEnd;
   final VoidCallback onStartDrag;
   final VoidCallback onMinimize;
   final VoidCallback onClose;
@@ -168,84 +182,109 @@ class _PhoneFrameState extends State<PhoneFrame> {
     final s = widget.snapshot;
     final stateColor = _stateColor(p);
     final showChips = s.isConnected || s.streaming;
+    final showChrome = !widget.isFullscreen;
+    final canResize =
+        !widget.isMaximized && !widget.isFullscreen && widget.onResizeStart != null;
+    final swapped = widget.quarterTurns.isOdd;
+    final dispW = swapped ? s.videoH : s.videoW;
+    final dispH = swapped ? s.videoW : s.videoH;
+    final videoAspect = (dispW > 0 && dispH > 0) ? (dispW / dispH) : null;
 
-    return Container(
+    Widget frameContent = Container(
       width: widget.width,
       height: widget.height,
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: p.borderStrong, width: 1),
+        border: widget.isFullscreen
+            ? null
+            : widget.isMaximized
+                ? Border(right: BorderSide(color: p.border, width: 1))
+                : Border.all(color: p.borderStrong, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          // Slim top bar with real-time link telemetry (channel, bandwidth, fps/rtt)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onPanStart: (_) => widget.onStartDrag(),
-            child: Container(
-              height: PhoneFrame.headerHeight,
-              padding: const EdgeInsets.only(left: 11, right: 5),
-              decoration: BoxDecoration(
-                color: p.surface,
-                border: Border(bottom: BorderSide(color: p.border, width: 1)),
-              ),
-              child: Row(
-                children: [
-                  const McastLogo(size: 20, variant: McastLogoVariant.pc),
-                  const SizedBox(width: 7),
-                  Text(
-                    'MCAST',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.4,
-                      color: p.ink,
+          if (showChrome)
+            // Slim top bar with real-time link telemetry (channel, bandwidth, fps/rtt)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: widget.isMaximized ? null : (_) => widget.onStartDrag(),
+              onDoubleTap: widget.onToggleMaximize,
+              child: Container(
+                height: PhoneFrame.headerHeight,
+                padding: const EdgeInsets.only(left: 11, right: 5),
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  border: Border(bottom: BorderSide(color: p.border, width: 1)),
+                ),
+                child: Row(
+                  children: [
+                    const McastLogo(size: 20, variant: McastLogoVariant.pc),
+                    const SizedBox(width: 7),
+                    Text(
+                      'MCAST',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.4,
+                        color: p.ink,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 7),
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: stateColor,
-                      borderRadius: BorderRadius.circular(1),
+                    const SizedBox(width: 7),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: stateColor,
+                        borderRadius: BorderRadius.circular(1),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: showChips
-                        ? _TelemetryTicker(
-                            chips: [
-                              if (t.channelLabel(s).isNotEmpty) _TopChip(t.channelLabel(s)),
-                              if (s.streaming) ...[
-                                _TopChip('${s.mbps.toStringAsFixed(1)} Mbps'),
-                                _TopChip('${s.fps.round()} fps · ${s.rttMs.toStringAsFixed(0)} ms'),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: showChips
+                          ? _TelemetryTicker(
+                              chips: [
+                                if (t.channelLabel(s).isNotEmpty) _TopChip(t.channelLabel(s)),
+                                if (s.streaming) ...[
+                                  _TopChip('${s.mbps.toStringAsFixed(1)} Mbps'),
+                                  _TopChip('${s.fps.round()} fps · ${s.rttMs.toStringAsFixed(0)} ms'),
+                                ],
                               ],
-                            ],
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  _CaptionButton(
-                    tooltip: t.minimize,
-                    hoverBg: p.surfaceHover,
-                    hoverBorder: p.borderStrong,
-                    onTap: widget.onMinimize,
-                    child: Container(width: 10, height: 1.5, color: p.ink),
-                  ),
-                  _CaptionButton(
-                    tooltip: s.closeToTray ? t.hideToTray : t.exitApp,
-                    hoverBg: p.danger,
-                    hoverBorder: p.danger,
-                    onTap: widget.onClose,
-                    hoverIconColor: Colors.white,
-                  ),
-                ],
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    _CaptionButton(
+                      tooltip: t.minimize,
+                      hoverBg: p.surfaceHover,
+                      hoverBorder: p.borderStrong,
+                      onTap: widget.onMinimize,
+                      child: Container(width: 10, height: 1.5, color: p.ink),
+                    ),
+                    _CaptionButton(
+                      key: const ValueKey('pc-maximize-btn'),
+                      tooltip: widget.isMaximized ? t.restoreWindow : t.maximize,
+                      hoverBg: p.surfaceHover,
+                      hoverBorder: p.borderStrong,
+                      onTap: widget.onToggleMaximize ?? () {},
+                      child: IconParkIcon(
+                        widget.isMaximized ? 'restore' : 'maximize',
+                        size: 12,
+                        color: p.ink,
+                      ),
+                    ),
+                    _CaptionButton(
+                      tooltip: s.closeToTray ? t.hideToTray : t.exitApp,
+                      hoverBg: p.danger,
+                      hoverBorder: p.danger,
+                      onTap: widget.onClose,
+                      hoverIconColor: Colors.white,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
 
           // Idle-mode notice sits in layout flow so it never covers the mode bar.
           if (!s.streaming && s.notice != null)
@@ -264,63 +303,75 @@ class _PhoneFrameState extends State<PhoneFrame> {
                 Focus(
                   focusNode: _focusNode,
                   onKeyEvent: _handleKey,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final box = Size(constraints.maxWidth, constraints.maxHeight);
+                  child: Builder(
+                    builder: (context) {
                       if (s.streaming && widget.textureId >= 0) {
-                        return ColoredBox(
-                          color: Colors.black,
-                          child: Listener(
-                            behavior: HitTestBehavior.opaque,
-                            onPointerDown: (e) {
-                              _focusNode.requestFocus();
-                              if (e.buttons == kSecondaryMouseButton) {
-                                widget.onControl(McastCtl.action(McastCtl.back));
-                                return;
-                              }
-                              if (e.buttons == kMiddleMouseButton) {
-                                widget.onControl(McastCtl.action(McastCtl.home));
-                                return;
-                              }
-                              if (e.buttons == kPrimaryMouseButton && s.controlEnabled) {
-                                _dragging = true;
-                                _lastNorm = _norm(e.localPosition, box);
-                                widget.onControl(McastCtl.touchDown(_lastNorm.dx, _lastNorm.dy));
-                              }
-                            },
-                            onPointerMove: (e) {
-                              if (_dragging && s.controlEnabled) {
-                                _lastNorm = _norm(e.localPosition, box);
-                                widget.onMove(McastCtl.move(_lastNorm.dx, _lastNorm.dy));
-                              }
-                            },
-                            onPointerUp: (e) {
-                              if (_dragging) {
-                                _dragging = false;
-                                final n = _norm(e.localPosition, box);
-                                widget.onControl(McastCtl.touchUp(n.dx, n.dy));
-                              }
-                            },
-                            onPointerCancel: (_) {
-                              if (_dragging) {
-                                _dragging = false;
-                                widget.onControl(McastCtl.touchUp(_lastNorm.dx, _lastNorm.dy));
-                              }
-                            },
-                            onPointerSignal: (signal) {
-                              if (signal is PointerScrollEvent && s.controlEnabled) {
-                                final n = _norm(signal.localPosition, box);
-                                final rawDy = (-signal.scrollDelta.dy * 2.0).round();
-                                final dy = (widget.quarterTurns % 4 == 2) ? -rawDy : rawDy;
-                                if (dy != 0) {
-                                  widget.onControl(McastCtl.scroll(n.dx, n.dy, dy));
+                        Widget videoBox = LayoutBuilder(
+                          builder: (context, constraints) {
+                            final box = Size(constraints.maxWidth, constraints.maxHeight);
+                            return Listener(
+                              behavior: HitTestBehavior.opaque,
+                              onPointerDown: (e) {
+                                _focusNode.requestFocus();
+                                if (e.buttons == kSecondaryMouseButton) {
+                                  widget.onControl(McastCtl.action(McastCtl.back));
+                                  return;
                                 }
-                              }
-                            },
-                            child: RotatedBox(
-                              quarterTurns: widget.quarterTurns % 4,
-                              child: Texture(textureId: widget.textureId),
-                            ),
+                                if (e.buttons == kMiddleMouseButton) {
+                                  widget.onControl(McastCtl.action(McastCtl.home));
+                                  return;
+                                }
+                                if (e.buttons == kPrimaryMouseButton && s.controlEnabled) {
+                                  _dragging = true;
+                                  _lastNorm = _norm(e.localPosition, box);
+                                  widget.onControl(McastCtl.touchDown(_lastNorm.dx, _lastNorm.dy));
+                                }
+                              },
+                              onPointerMove: (e) {
+                                if (_dragging && s.controlEnabled) {
+                                  _lastNorm = _norm(e.localPosition, box);
+                                  widget.onMove(McastCtl.move(_lastNorm.dx, _lastNorm.dy));
+                                }
+                              },
+                              onPointerUp: (e) {
+                                if (_dragging) {
+                                  _dragging = false;
+                                  final n = _norm(e.localPosition, box);
+                                  widget.onControl(McastCtl.touchUp(n.dx, n.dy));
+                                }
+                              },
+                              onPointerCancel: (_) {
+                                if (_dragging) {
+                                  _dragging = false;
+                                  widget.onControl(McastCtl.touchUp(_lastNorm.dx, _lastNorm.dy));
+                                }
+                              },
+                              onPointerSignal: (signal) {
+                                if (signal is PointerScrollEvent && s.controlEnabled) {
+                                  final n = _norm(signal.localPosition, box);
+                                  final rawDy = (-signal.scrollDelta.dy * 2.0).round();
+                                  final dy = (widget.quarterTurns % 4 == 2) ? -rawDy : rawDy;
+                                  if (dy != 0) {
+                                    widget.onControl(McastCtl.scroll(n.dx, n.dy, dy));
+                                  }
+                                }
+                              },
+                              child: RotatedBox(
+                                quarterTurns: widget.quarterTurns % 4,
+                                child: Texture(textureId: widget.textureId),
+                              ),
+                            );
+                          },
+                        );
+                        if (videoAspect != null) {
+                          videoBox = AspectRatio(aspectRatio: videoAspect, child: videoBox);
+                        }
+                        return GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onTapDown: (_) => _focusNode.requestFocus(),
+                          child: ColoredBox(
+                            color: Colors.black,
+                            child: Center(child: videoBox),
                           ),
                         );
                       }
@@ -340,7 +391,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                   Positioned(
                     left: 0,
                     right: 0,
-                    top: 0,
+                    top: widget.isFullscreen ? 54 : 0,
                     child: _NoticeStrip(
                       notice: s.notice!,
                       onAccept: () => widget.onSwitchChannel(s.notice!.target),
@@ -351,7 +402,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                 Positioned(
                   left: 14,
                   right: 14,
-                  top: s.streaming ? null : 72,
+                  top: s.streaming ? null : (widget.isFullscreen ? 58 : 72),
                   bottom: s.streaming ? 14 : null,
                   child: IgnorePointer(
                     child: AnimatedSwitcher(
@@ -383,45 +434,172 @@ class _PhoneFrameState extends State<PhoneFrame> {
             ),
           ),
 
-          // Bottom Android navigation bar (三大金刚键)
-          Container(
-            height: PhoneFrame.navBarHeight,
-            decoration: BoxDecoration(
-              color: p.surface,
-              border: Border(top: BorderSide(color: p.border, width: 1)),
+          if (showChrome)
+            // Bottom Android navigation bar (三大金刚键)
+            Container(
+              height: PhoneFrame.navBarHeight,
+              decoration: BoxDecoration(
+                color: p.surface,
+                border: Border(top: BorderSide(color: p.border, width: 1)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _NavKeyButton(
+                      icon: s.swapNavKeys ? 'application-menu' : 'return',
+                      tooltip: s.swapNavKeys ? t.recents : t.back,
+                      enabled: s.controlEnabled,
+                      onTap: s.swapNavKeys ? widget.onRecents : widget.onBack,
+                    ),
+                  ),
+                  Container(width: 1, height: 22, color: p.borderSubtle),
+                  Expanded(
+                    child: _NavKeyButton(
+                      icon: 'home',
+                      tooltip: t.home,
+                      enabled: s.controlEnabled,
+                      onTap: widget.onHome,
+                    ),
+                  ),
+                  Container(width: 1, height: 22, color: p.borderSubtle),
+                  Expanded(
+                    child: _NavKeyButton(
+                      icon: s.swapNavKeys ? 'return' : 'application-menu',
+                      tooltip: s.swapNavKeys ? t.back : t.recents,
+                      enabled: s.controlEnabled,
+                      onTap: s.swapNavKeys ? widget.onBack : widget.onRecents,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _NavKeyButton(
-                    icon: s.swapNavKeys ? 'application-menu' : 'return',
-                    tooltip: s.swapNavKeys ? t.recents : t.back,
-                    enabled: s.controlEnabled,
-                    onTap: s.swapNavKeys ? widget.onRecents : widget.onBack,
-                  ),
-                ),
-                Container(width: 1, height: 22, color: p.borderSubtle),
-                Expanded(
-                  child: _NavKeyButton(
-                    icon: 'home',
-                    tooltip: t.home,
-                    enabled: s.controlEnabled,
-                    onTap: widget.onHome,
-                  ),
-                ),
-                Container(width: 1, height: 22, color: p.borderSubtle),
-                Expanded(
-                  child: _NavKeyButton(
-                    icon: s.swapNavKeys ? 'return' : 'application-menu',
-                    tooltip: s.swapNavKeys ? t.back : t.recents,
-                    enabled: s.controlEnabled,
-                    onTap: s.swapNavKeys ? widget.onBack : widget.onRecents,
-                  ),
-                ),
-              ],
+        ],
+      ),
+    );
+
+    if (!canResize) {
+      return frameContent;
+    }
+
+    return SizedBox(
+      width: widget.width,
+      height: widget.height,
+      child: Stack(
+        children: [
+          frameContent,
+          Positioned(
+            left: 0,
+            top: 10,
+            bottom: 10,
+            width: 6,
+            child: _ResizeHandle(
+              cursor: SystemMouseCursors.resizeLeftRight,
+              onStart: () => widget.onResizeStart!(PhoneResizeEdge.left),
+              onUpdate: () => widget.onResizeUpdate?.call(),
+              onEnd: () => widget.onResizeEnd?.call(),
+            ),
+          ),
+          Positioned(
+            right: 0,
+            top: PhoneFrame.headerHeight,
+            bottom: 10,
+            width: 6,
+            child: _ResizeHandle(
+              cursor: SystemMouseCursors.resizeLeftRight,
+              onStart: () => widget.onResizeStart!(PhoneResizeEdge.right),
+              onUpdate: () => widget.onResizeUpdate?.call(),
+              onEnd: () => widget.onResizeEnd?.call(),
+            ),
+          ),
+          Positioned(
+            left: 10,
+            right: 96,
+            top: 0,
+            height: 5,
+            child: _ResizeHandle(
+              cursor: SystemMouseCursors.resizeUpDown,
+              onStart: () => widget.onResizeStart!(PhoneResizeEdge.top),
+              onUpdate: () => widget.onResizeUpdate?.call(),
+              onEnd: () => widget.onResizeEnd?.call(),
+            ),
+          ),
+          Positioned(
+            left: 10,
+            right: 10,
+            bottom: 0,
+            height: 6,
+            child: _ResizeHandle(
+              cursor: SystemMouseCursors.resizeUpDown,
+              onStart: () => widget.onResizeStart!(PhoneResizeEdge.bottom),
+              onUpdate: () => widget.onResizeUpdate?.call(),
+              onEnd: () => widget.onResizeEnd?.call(),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            width: 10,
+            height: 10,
+            child: _ResizeHandle(
+              cursor: SystemMouseCursors.resizeUpLeftDownRight,
+              onStart: () => widget.onResizeStart!(PhoneResizeEdge.topLeft),
+              onUpdate: () => widget.onResizeUpdate?.call(),
+              onEnd: () => widget.onResizeEnd?.call(),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            bottom: 0,
+            width: 10,
+            height: 10,
+            child: _ResizeHandle(
+              cursor: SystemMouseCursors.resizeUpRightDownLeft,
+              onStart: () => widget.onResizeStart!(PhoneResizeEdge.bottomLeft),
+              onUpdate: () => widget.onResizeUpdate?.call(),
+              onEnd: () => widget.onResizeEnd?.call(),
+            ),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            width: 10,
+            height: 10,
+            child: _ResizeHandle(
+              cursor: SystemMouseCursors.resizeUpLeftDownRight,
+              onStart: () => widget.onResizeStart!(PhoneResizeEdge.bottomRight),
+              onUpdate: () => widget.onResizeUpdate?.call(),
+              onEnd: () => widget.onResizeEnd?.call(),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ResizeHandle extends StatelessWidget {
+  const _ResizeHandle({
+    required this.cursor,
+    required this.onStart,
+    required this.onUpdate,
+    required this.onEnd,
+  });
+
+  final MouseCursor cursor;
+  final VoidCallback onStart;
+  final VoidCallback onUpdate;
+  final VoidCallback onEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: cursor,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onPanStart: (_) => onStart(),
+        onPanUpdate: (_) => onUpdate(),
+        onPanEnd: (_) => onEnd(),
+        onPanCancel: onEnd,
       ),
     );
   }
@@ -618,6 +796,7 @@ class _NavKeyButtonState extends State<_NavKeyButton> {
 
 class _CaptionButton extends StatefulWidget {
   const _CaptionButton({
+    super.key,
     required this.tooltip,
     required this.onTap,
     required this.hoverBg,
@@ -1228,7 +1407,7 @@ class _ModeSegmentState extends State<_ModeSegment> {
         ? (widget.selectedBg ?? p.deepOcean)
         : (_hover && widget.enabled ? p.surfaceHover : p.surface);
     final fg = widget.selected
-        ? p.onAction
+        ? (widget.selectedBg != null ? Colors.white : p.onAction)
         : (widget.enabled ? p.ink : p.textMuted);
 
     return MouseRegion(
@@ -1446,7 +1625,9 @@ class _HotspotActionButtonState extends State<_HotspotActionButton> {
         : widget.danger
             ? (_hover ? const Color(0xFF991B1B) : p.danger)
             : (_hover ? p.signalBlue : p.actionFill);
-    final fg = widget.enabled ? p.onAction : p.textMuted;
+    final fg = !widget.enabled
+        ? p.textMuted
+        : (widget.danger ? Colors.white : p.onAction);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),

@@ -221,10 +221,12 @@ class _TransferItem extends StatelessWidget {
                 ),
                 child: Text(
                   item.incoming ? t.badgeRecv : t.badgeSend,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 9.5,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                    color: (item.status == 'queued' || item.status == 'transferring')
+                        ? p.onAction
+                        : Colors.white,
                   ),
                 ),
               ),
@@ -498,7 +500,7 @@ class _FileOnlyToggleCardState extends State<_FileOnlyToggleCard> {
                     width: 14,
                     height: 14,
                     decoration: BoxDecoration(
-                      color: widget.enabled ? Colors.white : p.switchKnobOff,
+                      color: widget.enabled ? p.onAction : p.switchKnobOff,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),

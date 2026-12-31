@@ -35,6 +35,21 @@ class McastLanguage {
   }
 }
 
+/// Visual theme style shared across PC and Android clients.
+class McastThemeStyle {
+  McastThemeStyle._();
+
+  static const int classic = 0;
+  static const int minimal = 1;
+
+  static const List<({int value, String label})> items = [
+    (value: classic, label: '经典'),
+    (value: minimal, label: '简洁'),
+  ];
+
+  static int normalize(int v) => v == minimal ? minimal : classic;
+}
+
 /// Appearance theme mode shared across PC and Android clients.
 class McastThemeMode {
   McastThemeMode._();
@@ -312,7 +327,12 @@ class McastSnapshot {
     this.alwaysOnTop = false,
     this.swapNavKeys = false,
     this.closeToTray = false,
+    this.rememberWindowSize = true,
+    this.windowIdleW = 0,
+    this.windowIdleH = 0,
+    this.windowLiveLong = 0,
     this.themeMode = McastThemeMode.system,
+    this.themeStyle = McastThemeStyle.classic,
     this.language = McastLanguage.system,
     this.resolution = 0,
     this.transportMode = McastTransportMode.direct,
@@ -363,7 +383,12 @@ class McastSnapshot {
   final bool alwaysOnTop;
   final bool swapNavKeys;
   final bool closeToTray;
+  final bool rememberWindowSize;
+  final int windowIdleW;
+  final int windowIdleH;
+  final int windowLiveLong;
   final int themeMode;
+  final int themeStyle;
   final int language;
   final int resolution;
   final int transportMode;
@@ -508,7 +533,12 @@ class McastSnapshot {
       alwaysOnTop: (json['alwaysOnTop'] as bool?) ?? false,
       swapNavKeys: (json['swapNavKeys'] as bool?) ?? false,
       closeToTray: (json['closeToTray'] as bool?) ?? false,
+      rememberWindowSize: (json['rememberWindowSize'] as bool?) ?? true,
+      windowIdleW: (json['windowIdleW'] as num?)?.toInt() ?? 0,
+      windowIdleH: (json['windowIdleH'] as num?)?.toInt() ?? 0,
+      windowLiveLong: (json['windowLiveLong'] as num?)?.toInt() ?? 0,
       themeMode: (json['themeMode'] as num?)?.toInt() ?? McastThemeMode.system,
+      themeStyle: McastThemeStyle.normalize((json['themeStyle'] as num?)?.toInt() ?? McastThemeStyle.classic),
       language: McastLanguage.normalize((json['language'] as num?)?.toInt() ?? McastLanguage.system),
       resolution: (json['resolution'] as num?)?.toInt() ?? 0,
       transportMode: (json['transportMode'] as num?)?.toInt() ?? McastTransportMode.direct,

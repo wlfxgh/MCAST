@@ -10,7 +10,9 @@ class SettingsPopover extends StatelessWidget {
     required this.onToggleOption,
     required this.onToggleSwapNavKeys,
     required this.onSetCloseToTray,
+    required this.onSetRememberWindowSize,
     required this.onSetThemeMode,
+    required this.onSetThemeStyle,
     required this.onSetLanguage,
     required this.onSetResolution,
     required this.onSetTransportMode,
@@ -40,7 +42,9 @@ class SettingsPopover extends StatelessWidget {
   final ValueChanged<int> onToggleOption;
   final VoidCallback onToggleSwapNavKeys;
   final ValueChanged<bool> onSetCloseToTray;
+  final ValueChanged<bool> onSetRememberWindowSize;
   final ValueChanged<int> onSetThemeMode;
+  final ValueChanged<int> onSetThemeStyle;
   final ValueChanged<int> onSetLanguage;
   final ValueChanged<int> onSetResolution;
   final ValueChanged<int> onSetTransportMode;
@@ -111,6 +115,44 @@ class SettingsPopover extends StatelessWidget {
                     label: t.optSwapNavKeys,
                     enabled: snapshot.swapNavKeys,
                     onTap: onToggleSwapNavKeys,
+                  ),
+                  Container(height: 1, color: p.borderSubtle),
+                  _OptionRow(
+                    key: const ValueKey('pc-remember-window-size'),
+                    label: t.optRememberWindowSize,
+                    enabled: snapshot.rememberWindowSize,
+                    onTap: () => onSetRememberWindowSize(!snapshot.rememberWindowSize),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(width: 6, height: 3, color: p.deepOcean),
+                      const SizedBox(width: 6),
+                      Text(
+                        t.sectionThemeStyle,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      for (int i = 0; i < McastThemeStyle.items.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 5),
+                        Expanded(
+                          child: _ResolutionChip(
+                            key: ValueKey('pc-theme-style-${McastThemeStyle.items[i].value}'),
+                            label: t.themeStyleLabel(McastThemeStyle.items[i].value),
+                            selected: snapshot.themeStyle == McastThemeStyle.items[i].value,
+                            onTap: () => onSetThemeStyle(McastThemeStyle.items[i].value),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -391,7 +433,7 @@ class _HeaderCloseButtonState extends State<_HeaderCloseButton> {
 }
 
 class _OptionRow extends StatefulWidget {
-  const _OptionRow({required this.label, required this.enabled, required this.onTap});
+  const _OptionRow({super.key, required this.label, required this.enabled, required this.onTap});
 
   final String label;
   final bool enabled;
@@ -417,7 +459,7 @@ class _OptionRowState extends State<_OptionRow> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 110),
           height: 40,
-          color: _hover ? p.bg : p.surface,
+          color: _hover ? p.surfaceSubtle : p.surface,
           padding: const EdgeInsets.symmetric(horizontal: 2),
           child: Row(
             children: [
@@ -454,7 +496,7 @@ class _OptionRowState extends State<_OptionRow> {
                     width: 14,
                     height: 14,
                     decoration: BoxDecoration(
-                      color: widget.enabled ? Colors.white : p.switchKnobOff,
+                      color: widget.enabled ? p.onAction : p.switchKnobOff,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),

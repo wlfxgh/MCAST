@@ -26,6 +26,8 @@ typedef _SetBoolC = Void Function(Pointer<Void>, Bool);
 typedef _SetBoolD = void Function(Pointer<Void>, bool);
 typedef _SetU16C = Void Function(Pointer<Void>, Uint16);
 typedef _SetU16D = void Function(Pointer<Void>, int);
+typedef _SetU16PairC = Void Function(Pointer<Void>, Uint16, Uint16);
+typedef _SetU16PairD = void Function(Pointer<Void>, int, int);
 typedef _SwitchChC = Void Function(Pointer<Void>, Uint8);
 typedef _SwitchChD = void Function(Pointer<Void>, int);
 typedef _VoidOpC = Void Function(Pointer<Void>);
@@ -50,7 +52,12 @@ class PcBridge {
         _setAlwaysOnTop = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_always_on_top'),
         _setSwapNavKeys = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_swap_nav_keys'),
         _setCloseToTray = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_close_to_tray'),
+        _setRememberWindowSize = lib.lookupFunction<_SetBoolC, _SetBoolD>('mcast_pc_set_remember_window_size'),
+        _setWindowIdleSize = lib.lookupFunction<_SetU16PairC, _SetU16PairD>('mcast_pc_set_window_idle_size'),
+        _setWindowLiveLong = lib.lookupFunction<_SetU16C, _SetU16D>('mcast_pc_set_window_live_long'),
+        _resetWindowSize = lib.lookupFunction<_VoidOpC, _VoidOpD>('mcast_pc_reset_window_size'),
         _setThemeMode = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_set_theme_mode'),
+        _setThemeStyle = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_set_theme_style'),
         _setLanguage = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_set_language'),
         _setResolution = lib.lookupFunction<_SetU16C, _SetU16D>('mcast_pc_set_resolution'),
         _setTransportMode = lib.lookupFunction<_SwitchChC, _SwitchChD>('mcast_pc_set_transport_mode'),
@@ -96,7 +103,12 @@ class PcBridge {
   final _SetBoolD _setAlwaysOnTop;
   final _SetBoolD _setSwapNavKeys;
   final _SetBoolD _setCloseToTray;
+  final _SetBoolD _setRememberWindowSize;
+  final _SetU16PairD _setWindowIdleSize;
+  final _SetU16D _setWindowLiveLong;
+  final _VoidOpD _resetWindowSize;
   final _SwitchChD _setThemeMode;
+  final _SwitchChD _setThemeStyle;
   final _SwitchChD _setLanguage;
   final _SetU16D _setResolution;
   final _SwitchChD _setTransportMode;
@@ -177,8 +189,28 @@ class PcBridge {
     if (!_disposed) _setCloseToTray(_ptr, on);
   }
 
+  void setRememberWindowSize(bool on) {
+    if (!_disposed) _setRememberWindowSize(_ptr, on);
+  }
+
+  void setWindowIdleSize(int w, int h) {
+    if (!_disposed) _setWindowIdleSize(_ptr, w, h);
+  }
+
+  void setWindowLiveLong(int longEdge) {
+    if (!_disposed) _setWindowLiveLong(_ptr, longEdge);
+  }
+
+  void resetWindowSize() {
+    if (!_disposed) _resetWindowSize(_ptr);
+  }
+
   void setThemeMode(int mode) {
     if (!_disposed) _setThemeMode(_ptr, mode);
+  }
+
+  void setThemeStyle(int style) {
+    if (!_disposed) _setThemeStyle(_ptr, style);
   }
 
   void setLanguage(int lang) {

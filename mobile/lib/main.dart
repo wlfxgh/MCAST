@@ -18,6 +18,7 @@ class McastMobileApp extends StatefulWidget {
 
 class _McastMobileAppState extends State<McastMobileApp> with WidgetsBindingObserver {
   ThemeMode _themeMode = ThemeMode.system;
+  int _themeStyle = McastThemeStyle.classic;
   int _language = McastLanguage.system;
 
   @override
@@ -44,6 +45,12 @@ class _McastMobileAppState extends State<McastMobileApp> with WidgetsBindingObse
     setState(() => _themeMode = next);
   }
 
+  void _setThemeStyle(int next) {
+    final norm = McastThemeStyle.normalize(next);
+    if (_themeStyle == norm) return;
+    setState(() => _themeStyle = norm);
+  }
+
   void _setLanguage(int next) {
     final norm = McastLanguage.normalize(next);
     if (_language == norm) return;
@@ -61,11 +68,12 @@ class _McastMobileAppState extends State<McastMobileApp> with WidgetsBindingObse
       child: MaterialApp(
         title: 'MCAST',
         debugShowCheckedModeBanner: false,
-        theme: mcastTheme(),
-        darkTheme: mcastDarkTheme(),
+        theme: mcastTheme(style: _themeStyle),
+        darkTheme: mcastDarkTheme(style: _themeStyle),
         themeMode: _themeMode,
         home: MobileHomePage(
           onThemeModeChanged: _setThemeMode,
+          onThemeStyleChanged: _setThemeStyle,
           onLanguageChanged: _setLanguage,
         ),
       ),
@@ -86,6 +94,7 @@ class _MobileState {
     this.transportMode = McastTransportMode.direct,
     this.manualIp = '',
     this.themeMode = McastThemeMode.system,
+    this.themeStyle = McastThemeStyle.classic,
     this.language = McastLanguage.system,
     this.hotspotActive = false,
     this.hotspotSsid = '',
@@ -104,6 +113,7 @@ class _MobileState {
   final int transportMode;
   final String manualIp;
   final int themeMode;
+  final int themeStyle;
   final int language;
   final bool hotspotActive;
   final String hotspotSsid;
@@ -129,11 +139,38 @@ class _MobileState {
       transportMode: (map['transportMode'] as int?) ?? McastTransportMode.direct,
       manualIp: (map['manualIp'] as String?) ?? '',
       themeMode: (map['themeMode'] as int?) ?? McastThemeMode.system,
+      themeStyle: McastThemeStyle.normalize((map['themeStyle'] as int?) ?? McastThemeStyle.classic),
       language: McastLanguage.normalize((map['language'] as int?) ?? McastLanguage.system),
       hotspotActive: (map['hotspotActive'] as bool?) ?? false,
       hotspotSsid: (map['hotspotSsid'] as String?) ?? '',
       hotspotPass: (map['hotspotPass'] as String?) ?? '',
       hotspotError: (map['hotspotError'] as String?) ?? '',
+    );
+  }
+
+  _MobileState copyWith({
+    int? themeMode,
+    int? themeStyle,
+    int? language,
+  }) {
+    return _MobileState(
+      state: state,
+      status: status,
+      stats: stats,
+      controlEnabled: controlEnabled,
+      audioGranted: audioGranted,
+      pairIdShort: pairIdShort,
+      fileStatus: fileStatus,
+      fileOnly: fileOnly,
+      transportMode: transportMode,
+      manualIp: manualIp,
+      themeMode: themeMode ?? this.themeMode,
+      themeStyle: themeStyle ?? this.themeStyle,
+      language: language ?? this.language,
+      hotspotActive: hotspotActive,
+      hotspotSsid: hotspotSsid,
+      hotspotPass: hotspotPass,
+      hotspotError: hotspotError,
     );
   }
 }
@@ -142,10 +179,12 @@ class MobileHomePage extends StatefulWidget {
   const MobileHomePage({
     super.key,
     this.onThemeModeChanged,
+    this.onThemeStyleChanged,
     this.onLanguageChanged,
   });
 
   final ValueChanged<ThemeMode>? onThemeModeChanged;
+  final ValueChanged<int>? onThemeStyleChanged;
   final ValueChanged<int>? onLanguageChanged;
 
   @override
@@ -174,6 +213,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
   void _applyState(_MobileState next) {
     if (!mounted) return;
     final prevTheme = _state.themeMode;
+    final prevThemeStyle = _state.themeStyle;
     final prevLang = _state.language;
     setState(() {
       _state = next;
@@ -183,6 +223,9 @@ class _MobileHomePageState extends State<MobileHomePage> {
     });
     if (next.themeMode != prevTheme) {
       widget.onThemeModeChanged?.call(McastThemeMode.toFlutterThemeMode(next.themeMode));
+    }
+    if (next.themeStyle != prevThemeStyle) {
+      widget.onThemeStyleChanged?.call(next.themeStyle);
     }
     if (next.language != prevLang) {
       widget.onLanguageChanged?.call(next.language);
@@ -262,51 +305,27 @@ class _MobileHomePageState extends State<MobileHomePage> {
   Future<void> _setThemeMode(int mode) async {
     HapticFeedback.selectionClick();
     setState(() {
-      _state = _MobileState(
-        state: _state.state,
-        status: _state.status,
-        stats: _state.stats,
-        controlEnabled: _state.controlEnabled,
-        audioGranted: _state.audioGranted,
-        pairIdShort: _state.pairIdShort,
-        fileStatus: _state.fileStatus,
-        fileOnly: _state.fileOnly,
-        transportMode: _state.transportMode,
-        manualIp: _state.manualIp,
-        themeMode: mode,
-        language: _state.language,
-        hotspotActive: _state.hotspotActive,
-        hotspotSsid: _state.hotspotSsid,
-        hotspotPass: _state.hotspotPass,
-        hotspotError: _state.hotspotError,
-      );
+      _state = _state.copyWith(themeMode: mode);
     });
     widget.onThemeModeChanged?.call(McastThemeMode.toFlutterThemeMode(mode));
     await _method.invokeMethod('setThemeMode', {'mode': mode});
+  }
+
+  Future<void> _setThemeStyle(int style) async {
+    final norm = McastThemeStyle.normalize(style);
+    HapticFeedback.selectionClick();
+    setState(() {
+      _state = _state.copyWith(themeStyle: norm);
+    });
+    widget.onThemeStyleChanged?.call(norm);
+    await _method.invokeMethod('setThemeStyle', {'style': norm});
   }
 
   Future<void> _setLanguage(int lang) async {
     final norm = McastLanguage.normalize(lang);
     HapticFeedback.selectionClick();
     setState(() {
-      _state = _MobileState(
-        state: _state.state,
-        status: _state.status,
-        stats: _state.stats,
-        controlEnabled: _state.controlEnabled,
-        audioGranted: _state.audioGranted,
-        pairIdShort: _state.pairIdShort,
-        fileStatus: _state.fileStatus,
-        fileOnly: _state.fileOnly,
-        transportMode: _state.transportMode,
-        manualIp: _state.manualIp,
-        themeMode: _state.themeMode,
-        language: norm,
-        hotspotActive: _state.hotspotActive,
-        hotspotSsid: _state.hotspotSsid,
-        hotspotPass: _state.hotspotPass,
-        hotspotError: _state.hotspotError,
-      );
+      _state = _state.copyWith(language: norm);
     });
     widget.onLanguageChanged?.call(norm);
     await _method.invokeMethod('setLanguage', {'lang': norm});
@@ -884,21 +903,22 @@ class _MobileHomePageState extends State<MobileHomePage> {
     return p.steelMid;
   }
 
-  ({Color fill, Color splice, String icon}) _actionStyle(McastPalette p) {
+  ({Color fill, Color splice, Color fg, String icon}) _actionStyle(McastPalette p) {
     if (_state.isIdle) {
-      return (fill: p.actionFill, splice: p.signalBlue, icon: 'cast-link');
+      return (fill: p.actionFill, splice: p.signalBlue, fg: p.onAction, icon: 'cast-link');
     }
     if (_state.isReady && _state.fileOnly) {
-      return (fill: p.deepOcean, splice: p.signalBlue, icon: 'file-transfer');
+      return (fill: p.deepOcean, splice: p.signalBlue, fg: p.onAction, icon: 'file-transfer');
     }
     if (_state.isReady || _state.needsCode) {
       return (
         fill: p.deepOcean,
         splice: p.signalBlue,
+        fg: p.onAction,
         icon: _state.needsCode ? 'protect' : 'phone',
       );
     }
-    return (fill: p.danger, splice: p.coverInk, icon: 'power');
+    return (fill: p.danger, splice: p.coverInk, fg: Colors.white, icon: 'power');
   }
 
   Widget _buildUpperStage(McastPalette p, McastStrings t, EdgeInsets pad, Color pigment, Color stripe) {
@@ -1128,7 +1148,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            IconParkIcon(action.icon, size: 22, color: p.onAction),
+                            IconParkIcon(action.icon, size: 22, color: action.fg),
                             const SizedBox(width: 10),
                             Text(
                               _primaryLabel(t),
@@ -1136,7 +1156,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 fontSize: 17.5,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 1.2,
-                                color: p.onAction,
+                                color: action.fg,
                               ),
                             ),
                           ],
@@ -1373,6 +1393,74 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           ),
                         ],
                       ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+                      decoration: BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(McastRadius.sm),
+                        border: Border.all(color: p.borderStrong, width: 1),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(width: 4, height: 14, color: p.deepOcean),
+                          const SizedBox(width: 8),
+                          Text(
+                            t.mobileThemeStyle,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: p.ink,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: p.bg,
+                                borderRadius: BorderRadius.circular(McastRadius.sm),
+                                border: Border.all(color: p.borderStrong, width: 1),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Row(
+                                children: [
+                                  for (int i = 0; i < McastThemeStyle.items.length; i++) ...[
+                                    if (i > 0) Container(width: 1, color: p.border),
+                                    Expanded(
+                                      child: GestureDetector(
+                                        key: ValueKey('mobile-theme-style-${McastThemeStyle.items[i].value}'),
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () => _setThemeStyle(McastThemeStyle.items[i].value),
+                                        child: AnimatedContainer(
+                                          duration: const Duration(milliseconds: 120),
+                                          alignment: Alignment.center,
+                                          color: _state.themeStyle == McastThemeStyle.items[i].value
+                                              ? p.deepOcean
+                                              : p.surface,
+                                          child: Text(
+                                            t.themeStyleLabel(McastThemeStyle.items[i].value),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: _state.themeStyle == McastThemeStyle.items[i].value
+                                                  ? p.onAction
+                                                  : p.ink,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
@@ -1951,7 +2039,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              IconParkIcon('protect', size: 20, color: p.onAction),
+                              IconParkIcon('protect', size: 20, color: ready ? p.onAction : Colors.white),
                               const SizedBox(width: 8),
                               Text(
                                 t.mobileVerifyPair,
@@ -1959,7 +2047,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   fontSize: 16.5,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 1.0,
-                                  color: p.onAction,
+                                  color: ready ? p.onAction : Colors.white,
                                 ),
                               ),
                             ],
@@ -2015,7 +2103,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           child: _buildUpperStage(p, t, pad, pigment, stripe),
                         ),
                       ),
-                      Container(height: 1, color: p.borderStrong),
+                      Container(height: 1, color: p.minimal ? p.border : p.borderStrong),
                       if (_state.needsCode)
                         _buildPairingDeck(p, t, constraints.maxWidth)
                       else
@@ -2168,7 +2256,7 @@ class _MobileHotspotCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: p.onAction,
+                      color: active ? Colors.white : p.onAction,
                     ),
                   ),
                 ),

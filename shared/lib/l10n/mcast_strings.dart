@@ -37,6 +37,11 @@ class McastStrings {
         _ => en ? 'Auto' : '跟随系统',
       };
 
+  String themeStyleLabel(int style) => switch (style) {
+        McastThemeStyle.minimal => en ? 'Minimal' : '简洁',
+        _ => en ? 'Classic' : '经典',
+      };
+
   String themeModeLabel(int mode) => switch (mode) {
         McastThemeMode.light => en ? 'Light' : '浅色',
         McastThemeMode.dark => en ? 'Dark' : '深色',
@@ -77,6 +82,9 @@ class McastStrings {
   String get logsFeedbackHint =>
       en ? 'Attach the log zip when reporting issues' : '打包后可在发布页反馈并附上日志包';
   String get minimize => en ? 'Minimize' : '最小化';
+  String get maximize => en ? 'Maximize' : '最大化';
+  String get restoreWindow => en ? 'Restore' : '还原窗口';
+  String get exitFullscreen => en ? 'Exit Fullscreen' : '退出全屏';
   String get hideToTray => en ? 'Minimize to Tray' : '收起到托盘';
   String get exitApp => en ? 'Exit' : '退出';
   String get back => en ? 'Back' : '返回';
@@ -90,6 +98,9 @@ class McastStrings {
   String get tbFiles => en ? 'Files' : '传文件';
   String get tbRotateLeft => en ? 'Left' : '左转';
   String get tbRotateRight => en ? 'Right' : '右转';
+  String get tbFullscreen => en ? 'Full' : '全屏';
+  String get tbExitFullscreen => en ? 'Exit' : '退全屏';
+  String get tbResetSize => en ? 'Reset' : '重置大小';
   String get tbUnpin => en ? 'Unpin' : '解顶';
   String get tbPin => en ? 'Pin' : '置顶';
   String get tbInfo => en ? 'Info' : '信息';
@@ -178,6 +189,10 @@ class McastStrings {
       en ? 'Connect phone first to send files' : '请先连接手机后再发送文件';
   String get toastPinned => en ? 'Window pinned on top' : '窗口已置顶';
   String get toastUnpinned => en ? 'Window unpinned' : '已取消窗口置顶';
+  String get toastFullscreenHint =>
+      en ? 'Fullscreen — press F11 or Esc to exit' : '已进入全屏，按 F11 或 Esc 退出';
+  String get toastWindowSizeReset =>
+      en ? 'Window size reset to default' : '窗口大小已重置';
   String get toastPeerRemoved => en ? 'Removed paired device' : '已移除配对设备';
   String rotatedToast(int degrees) => degrees == 0
       ? (en ? 'Restored upright (0°)' : '已恢复正常方向 (0°)')
@@ -212,7 +227,9 @@ class McastStrings {
         _ => '',
       };
   String get optSwapNavKeys => en ? 'Swap Back & Recents' : '调换返回与多任务键';
-  String get sectionTheme => en ? 'Theme' : '主题模式';
+  String get optRememberWindowSize => en ? 'Remember Window Size' : '记忆窗口大小';
+  String get sectionThemeStyle => en ? 'Theme Style' : '界面主题';
+  String get sectionTheme => en ? 'Appearance' : '深浅模式';
   String get sectionLanguage => en ? 'Language' : '界面语言';
   String get sectionMode => en ? 'Connection Mode' : '连接方式';
   String get sectionResolution => en ? 'Resolution' : '投屏分辨率';
@@ -354,7 +371,8 @@ class McastStrings {
   String get mobileAudio => en ? 'System Audio' : '系统声音';
   String get mobileGranted => en ? 'Granted' : '已授权';
   String get mobileTapGrant => en ? 'Tap to grant' : '点击授权';
-  String get mobileTheme => en ? 'Theme' : '外观主题';
+  String get mobileThemeStyle => en ? 'Theme' : '界面主题';
+  String get mobileTheme => en ? 'Mode' : '深浅模式';
   String get mobileLanguage => en ? 'Language' : '界面语言';
   String get mobileTargetIp => en ? 'Target PC IP' : '目标电脑 IP';
   String get mobileAutoDiscover => en ? 'Auto discover' : '自动发现';

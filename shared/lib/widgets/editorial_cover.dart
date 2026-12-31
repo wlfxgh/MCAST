@@ -11,6 +11,9 @@ class FacetAccentStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = McastColors.of(context);
+    if (palette.minimal) {
+      return const SizedBox.shrink();
+    }
     return SizedBox(
       height: height,
       width: double.infinity,
@@ -94,9 +97,23 @@ class _WhitepaperFacetCoverState extends State<WhitepaperFacetCover>
       vsync: this,
       duration: widget.pulseDuration,
     );
-    if (widget.activeScan) {
-      _pulseCtrl.repeat();
+  }
+
+  void _syncAnimation(bool minimal) {
+    if (widget.activeScan && !minimal) {
+      if (!_pulseCtrl.isAnimating) {
+        _pulseCtrl.repeat();
+      }
+    } else if (_pulseCtrl.isAnimating) {
+      _pulseCtrl.stop();
+      _pulseCtrl.value = 0.0;
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation(McastColors.of(context).minimal);
   }
 
   @override
@@ -106,9 +123,10 @@ class _WhitepaperFacetCoverState extends State<WhitepaperFacetCover>
     if (durChanged) {
       _pulseCtrl.duration = widget.pulseDuration;
     }
-    if (widget.activeScan && (!_pulseCtrl.isAnimating || durChanged)) {
+    final minimal = McastColors.of(context).minimal;
+    if (widget.activeScan && !minimal && (!_pulseCtrl.isAnimating || durChanged)) {
       _pulseCtrl.repeat();
-    } else if (!widget.activeScan && _pulseCtrl.isAnimating) {
+    } else if ((!widget.activeScan || minimal) && _pulseCtrl.isAnimating) {
       _pulseCtrl.stop();
       _pulseCtrl.value = 0.0;
     }
@@ -123,6 +141,9 @@ class _WhitepaperFacetCoverState extends State<WhitepaperFacetCover>
   @override
   Widget build(BuildContext context) {
     final palette = McastColors.of(context);
+    if (palette.minimal) {
+      return ColoredBox(color: palette.bg);
+    }
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: widget.accentColor),
       duration: const Duration(milliseconds: 300),
@@ -559,6 +580,20 @@ class ChamferPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = McastColors.of(context);
+    if (p.minimal) {
+      return Container(
+        height: height,
+        padding: padding,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: fillColor,
+          borderRadius: BorderRadius.circular(McastRadius.sm),
+          border: Border.all(color: borderColor, width: 1.0),
+        ),
+        child: child,
+      );
+    }
     return CustomPaint(
       painter: _ChamferPainter(
         fillColor: fillColor,
