@@ -367,6 +367,20 @@ class McastRadius {
   static const double md = 5.0;
 }
 
+/// Physical-pixel-aligned border helper to avoid sub-pixel blur at 125% / 150% / 175% DPI.
+class McastBorder {
+  McastBorder._();
+
+  static double px(BuildContext context, [double logical = 1.0]) {
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+    if (dpr <= 0) return logical;
+    final phys = (logical <= 1.25 && dpr < 1.85)
+        ? 1
+        : (logical * dpr).round().clamp(1, 8);
+    return phys / dpr;
+  }
+}
+
 ThemeData _buildTheme(Brightness brightness, McastPalette p) {
   final scheme = brightness == Brightness.dark
       ? ColorScheme.dark(

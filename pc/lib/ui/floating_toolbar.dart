@@ -54,6 +54,7 @@ class FloatingToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final bw = McastBorder.px(context);
     final audioOn = snapshot.audioEnabled;
     final pinned = snapshot.alwaysOnTop;
 
@@ -63,11 +64,14 @@ class FloatingToolbar extends StatelessWidget {
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: docked
-            ? Border(left: BorderSide(color: p.border, width: 1))
-            : Border.all(color: p.borderStrong, width: 1),
       ),
-      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.zero,
+        border: docked
+            ? Border(left: BorderSide(color: p.border, width: bw))
+            : Border.all(color: p.borderStrong, width: bw),
+      ),
+      clipBehavior: Clip.hardEdge,
       child: Column(
         children: [
           const FacetAccentStrip(height: 4),
@@ -164,7 +168,7 @@ class FloatingToolbar extends StatelessWidget {
             height: 42.0,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: p.border, width: 1)),
+              border: Border(top: BorderSide(color: p.border, width: bw)),
             ),
             child: _ToolButton(
               icon: 'power',
@@ -189,7 +193,7 @@ class _ToolDivider extends StatelessWidget {
     final p = McastColors.of(context);
     return Container(
       width: 24,
-      height: 1,
+      height: McastBorder.px(context),
       margin: const EdgeInsets.symmetric(vertical: 8),
       color: p.border,
     );
@@ -277,7 +281,7 @@ class _ToolButtonState extends State<_ToolButton> {
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(McastRadius.sm),
-              border: Border.all(color: borderColor, width: 1),
+              border: Border.all(color: borderColor, width: McastBorder.px(context)),
             ),
             child: IconParkIcon(widget.icon, size: 16.0, color: iconColor),
           ),

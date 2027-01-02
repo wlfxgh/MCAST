@@ -407,6 +407,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
           final validIp = draft.trim().isNotEmpty && _isValidIpv4(draft);
           final p = McastColors.of(ctx);
           final t = McastStrings.of(ctx);
+          final bw = McastBorder.px(ctx);
 
           return Dialog(
             backgroundColor: Colors.transparent,
@@ -415,9 +416,12 @@ class _MobileHomePageState extends State<MobileHomePage> {
               decoration: BoxDecoration(
                 color: p.surface,
                 borderRadius: BorderRadius.zero,
-                border: Border.all(color: p.borderStrong, width: 1.2),
               ),
-              clipBehavior: Clip.antiAlias,
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.zero,
+                border: Border.all(color: p.borderStrong, width: bw),
+              ),
+              clipBehavior: Clip.hardEdge,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -447,7 +451,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 borderRadius: BorderRadius.circular(2),
                                 border: Border.all(
                                   color: validIp ? p.ok : p.border,
-                                  width: 1,
+                                  width: bw,
                                 ),
                               ),
                               child: Text(
@@ -472,7 +476,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             borderRadius: BorderRadius.circular(McastRadius.sm),
                             border: Border.all(
                               color: err.isNotEmpty ? p.danger : p.deepOcean,
-                              width: 1.5,
+                              width: McastBorder.px(ctx, 1.5),
                             ),
                           ),
                           child: Text(
@@ -562,7 +566,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   decoration: BoxDecoration(
                                     color: p.surface,
                                     borderRadius: BorderRadius.circular(McastRadius.sm),
-                                    border: Border.all(color: p.borderStrong, width: 1),
+                                    border: Border.all(color: p.borderStrong, width: bw),
                                   ),
                                   child: Text(
                                     t.mobileUseAuto,
@@ -591,7 +595,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   decoration: BoxDecoration(
                                     color: p.deepOcean,
                                     borderRadius: BorderRadius.circular(McastRadius.sm),
-                                    border: Border.all(color: p.buttonBorderStrong, width: 1),
+                                    border: Border.all(color: p.buttonBorderStrong, width: bw),
                                   ),
                                   child: Text(
                                     t.confirm,
@@ -650,6 +654,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
         builder: (ctx, setModalState) {
           final p = McastColors.of(ctx);
           final t = McastStrings.of(ctx);
+          final bw = McastBorder.px(ctx);
           final hasNew = updateResult?.status == McastUpdateStatus.hasUpdate &&
               (updateResult?.latestTag.isNotEmpty ?? false);
           final releaseUrl = hasNew ? updateResult!.releaseUrl : McastMeta.releasesUrl;
@@ -678,9 +683,12 @@ class _MobileHomePageState extends State<MobileHomePage> {
               decoration: BoxDecoration(
                 color: p.surface,
                 borderRadius: BorderRadius.zero,
-                border: Border.all(color: p.borderStrong, width: 1.2),
               ),
-              clipBehavior: Clip.antiAlias,
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.zero,
+                border: Border.all(color: p.borderStrong, width: bw),
+              ),
+              clipBehavior: Clip.hardEdge,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -790,7 +798,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                               borderRadius: BorderRadius.circular(McastRadius.sm),
                               border: Border.all(
                                 color: checking ? p.border : p.borderStrong,
-                                width: 1,
+                                width: bw,
                               ),
                             ),
                             child: Text(
@@ -817,7 +825,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           ),
                         ],
                         const SizedBox(height: 10),
-                        Container(height: 1, color: p.borderSubtle),
+                        Container(height: bw, color: p.borderSubtle),
                         const SizedBox(height: 10),
                         TactilePress(
                           scale: 0.96,
@@ -849,7 +857,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                               borderRadius: BorderRadius.circular(McastRadius.sm),
                               border: Border.all(
                                 color: exporting ? p.border : p.borderStrong,
-                                width: 1,
+                                width: bw,
                               ),
                             ),
                             child: Text(
@@ -887,7 +895,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             decoration: BoxDecoration(
                               color: p.surface,
                               borderRadius: BorderRadius.circular(McastRadius.sm),
-                              border: Border.all(color: p.borderStrong, width: 1),
+                              border: Border.all(color: p.borderStrong, width: bw),
                             ),
                             child: Text(
                               t.close,
@@ -951,6 +959,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
   }
 
   Widget _buildUpperStage(McastPalette p, McastStrings t, EdgeInsets pad, Color pigment, Color stripe) {
+    final bw = McastBorder.px(context);
     final badge = (_state.isReady && _state.fileOnly)
         ? t.mobileBadgeFiles
         : t.mobileStatusBadge(_state.state);
@@ -996,7 +1005,10 @@ class _MobileHomePageState extends State<MobileHomePage> {
                 decoration: BoxDecoration(
                   color: p.surface,
                   borderRadius: BorderRadius.circular(McastRadius.sm),
-                  border: Border.all(color: p.borderStrong, width: 1),
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(McastRadius.sm),
+                  border: Border.all(color: p.borderStrong, width: bw),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: IntrinsicHeight(
@@ -1044,7 +1056,10 @@ class _MobileHomePageState extends State<MobileHomePage> {
                 decoration: BoxDecoration(
                   color: p.surface,
                   borderRadius: BorderRadius.circular(McastRadius.sm),
-                  border: Border.all(color: p.borderStrong, width: 1),
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(McastRadius.sm),
+                  border: Border.all(color: p.borderStrong, width: bw),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: IntrinsicHeight(
@@ -1098,6 +1113,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
   }
 
   Widget _buildControlDeck(McastPalette p, McastStrings t, double width) {
+    final bw = McastBorder.px(context);
     final action = _actionStyle(p);
     final canClearPair = _state.pairIdShort.isNotEmpty && _state.isIdle;
     final narrow = width < 340;
@@ -1123,13 +1139,16 @@ class _MobileHomePageState extends State<MobileHomePage> {
                       decoration: BoxDecoration(
                         color: p.bg,
                         borderRadius: BorderRadius.circular(McastRadius.sm),
-                        border: Border.all(color: p.borderStrong, width: 1),
+                      ),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(McastRadius.sm),
+                        border: Border.all(color: p.borderStrong, width: bw),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: Row(
                         children: [
                           for (int i = 0; i < McastTransportMode.items.length; i++) ...[
-                            if (i > 0) Container(width: 1, color: p.border),
+                            if (i > 0) Container(width: bw, color: p.border),
                             Expanded(
                               child: GestureDetector(
                                 key: ValueKey('mobile-mode-${McastTransportMode.items[i].value}'),
@@ -1204,7 +1223,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           decoration: BoxDecoration(
                             color: p.bg,
                             borderRadius: BorderRadius.circular(McastRadius.sm),
-                            border: Border.all(color: p.borderStrong, width: 1.1),
+                            border: Border.all(color: p.borderStrong, width: bw),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -1238,7 +1257,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 decoration: BoxDecoration(
                                   color: p.bg,
                                   borderRadius: BorderRadius.circular(McastRadius.sm),
-                                  border: Border.all(color: p.borderStrong, width: 1.1),
+                                  border: Border.all(color: p.borderStrong, width: bw),
                                 ),
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1270,7 +1289,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                 decoration: BoxDecoration(
                                   color: p.danger,
                                   borderRadius: BorderRadius.circular(McastRadius.sm),
-                                  border: Border.all(color: p.danger, width: 1.1),
+                                  border: Border.all(color: p.danger, width: bw),
                                 ),
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1304,7 +1323,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           decoration: BoxDecoration(
                             color: p.danger,
                             borderRadius: BorderRadius.circular(McastRadius.sm),
-                            border: Border.all(color: p.danger, width: 1.1),
+                            border: Border.all(color: p.danger, width: bw),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -1360,7 +1379,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             decoration: BoxDecoration(
                               color: p.surface,
                               borderRadius: BorderRadius.circular(McastRadius.sm),
-                              border: Border.all(color: p.borderStrong, width: 1),
+                              border: Border.all(color: p.borderStrong, width: bw),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1449,13 +1468,16 @@ class _MobileHomePageState extends State<MobileHomePage> {
                               decoration: BoxDecoration(
                                 color: p.bg,
                                 borderRadius: BorderRadius.circular(McastRadius.sm),
-                                border: Border.all(color: p.borderStrong, width: 1),
+                              ),
+                              foregroundDecoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(McastRadius.sm),
+                                border: Border.all(color: p.borderStrong, width: bw),
                               ),
                               clipBehavior: Clip.antiAlias,
                               child: Row(
                                 children: [
                                   for (int i = 0; i < McastThemeStyle.items.length; i++) ...[
-                                    if (i > 0) Container(width: 1, color: p.border),
+                                    if (i > 0) Container(width: bw, color: p.border),
                                     Expanded(
                                       child: GestureDetector(
                                         key: ValueKey('mobile-theme-style-${McastThemeStyle.items[i].value}'),
@@ -1517,13 +1539,16 @@ class _MobileHomePageState extends State<MobileHomePage> {
                               decoration: BoxDecoration(
                                 color: p.bg,
                                 borderRadius: BorderRadius.circular(McastRadius.sm),
-                                border: Border.all(color: p.borderStrong, width: 1),
+                              ),
+                              foregroundDecoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(McastRadius.sm),
+                                border: Border.all(color: p.borderStrong, width: bw),
                               ),
                               clipBehavior: Clip.antiAlias,
                               child: Row(
                                 children: [
                                   for (int i = 0; i < McastThemeMode.items.length; i++) ...[
-                                    if (i > 0) Container(width: 1, color: p.border),
+                                    if (i > 0) Container(width: bw, color: p.border),
                                     Expanded(
                                       child: GestureDetector(
                                         key: ValueKey('mobile-theme-${McastThemeMode.items[i].value}'),
@@ -1585,13 +1610,16 @@ class _MobileHomePageState extends State<MobileHomePage> {
                               decoration: BoxDecoration(
                                 color: p.bg,
                                 borderRadius: BorderRadius.circular(McastRadius.sm),
-                                border: Border.all(color: p.borderStrong, width: 1),
+                              ),
+                              foregroundDecoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(McastRadius.sm),
+                                border: Border.all(color: p.borderStrong, width: bw),
                               ),
                               clipBehavior: Clip.antiAlias,
                               child: Row(
                                 children: [
                                   for (int i = 0; i < McastLanguage.items.length; i++) ...[
-                                    if (i > 0) Container(width: 1, color: p.border),
+                                    if (i > 0) Container(width: bw, color: p.border),
                                     Expanded(
                                       child: GestureDetector(
                                         key: ValueKey('mobile-lang-${McastLanguage.items[i].value}'),
@@ -1741,7 +1769,10 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           decoration: BoxDecoration(
                             color: p.surface,
                             borderRadius: BorderRadius.circular(McastRadius.sm),
-                            border: Border.all(color: p.borderStrong, width: 1),
+                          ),
+                          foregroundDecoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(McastRadius.sm),
+                            border: Border.all(color: p.borderStrong, width: bw),
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: Row(
@@ -1791,7 +1822,10 @@ class _MobileHomePageState extends State<MobileHomePage> {
                       decoration: BoxDecoration(
                         color: p.surface,
                         borderRadius: BorderRadius.circular(McastRadius.sm),
-                        border: Border.all(color: p.borderStrong, width: 1),
+                      ),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(McastRadius.sm),
+                        border: Border.all(color: p.borderStrong, width: bw),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: Row(
@@ -1848,7 +1882,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                                   borderRadius: BorderRadius.circular(McastRadius.sm),
                                   border: Border.all(
                                     color: canClearPair ? p.danger : p.border,
-                                    width: 1,
+                                    width: bw,
                                   ),
                                 ),
                                 child: Text(
@@ -1876,6 +1910,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
   }
 
   Widget _buildPairingDeck(McastPalette p, McastStrings t, double width) {
+    final bw = McastBorder.px(context);
     final slotGap = width < 340 ? 6.0 : 8.0;
     final ready = _code.length == 6;
 
@@ -1947,10 +1982,10 @@ class _MobileHomePageState extends State<MobileHomePage> {
                             color: i < _code.length ? p.bg : p.surface,
                             borderRadius: BorderRadius.circular(McastRadius.sm),
                             border: i == _code.length
-                                ? Border.all(color: p.deepOcean, width: 2)
+                                ? Border.all(color: p.deepOcean, width: McastBorder.px(context, 1.5))
                                 : Border.all(
                                     color: i < _code.length ? p.ink : p.border,
-                                    width: 1.2,
+                                    width: bw,
                                   ),
                           ),
                           child: Stack(
@@ -2038,7 +2073,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                         decoration: BoxDecoration(
                           color: p.surface,
                           borderRadius: BorderRadius.circular(McastRadius.sm),
-                          border: Border.all(color: p.borderStrong, width: 1.2),
+                          border: Border.all(color: p.borderStrong, width: bw),
                         ),
                         child: Text(
                           t.cancel,
@@ -2132,7 +2167,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
                           child: _buildUpperStage(p, t, pad, pigment, stripe),
                         ),
                       ),
-                      Container(height: 1, color: p.minimal ? p.border : p.borderStrong),
+                      Container(height: McastBorder.px(context), color: p.minimal ? p.border : p.borderStrong),
                       if (_state.needsCode)
                         _buildPairingDeck(p, t, constraints.maxWidth)
                       else
@@ -2179,6 +2214,7 @@ class _KeypadButtonState extends State<_KeypadButton> {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final bw = McastBorder.px(context);
     final active = widget.enabled;
     final fg = widget.secondary ? (active ? p.ink : p.textMuted) : p.ink;
 
@@ -2202,9 +2238,9 @@ class _KeypadButtonState extends State<_KeypadButton> {
             border: widget.secondary
                 ? Border.all(
                     color: active ? p.borderStrong : p.border,
-                    width: 1,
+                    width: bw,
                   )
-                : Border.all(color: p.borderStrong, width: 1.1),
+                : Border.all(color: p.borderStrong, width: bw),
           ),
           child: widget.icon != null
               ? Icon(widget.icon, size: 20, color: fg)
@@ -2243,12 +2279,13 @@ class _MobileHotspotCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final bw = McastBorder.px(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(McastRadius.sm),
-        border: Border.all(color: p.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: bw),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2278,7 +2315,7 @@ class _MobileHotspotCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: active ? p.danger : p.actionFill,
                     borderRadius: BorderRadius.circular(McastRadius.sm),
-                    border: Border.all(color: active ? p.danger : p.buttonBorderStrong, width: 1),
+                    border: Border.all(color: active ? p.danger : p.buttonBorderStrong, width: bw),
                   ),
                   child: Text(
                     active ? t.mobileHotspotStop : t.mobileHotspotStart,
@@ -2353,7 +2390,7 @@ class _MobileCopyLineState extends State<_MobileCopyLine> {
           borderRadius: BorderRadius.circular(McastRadius.sm),
           border: Border.all(
             color: _copied ? p.ok : p.border,
-            width: 1,
+            width: McastBorder.px(context),
           ),
         ),
         child: Row(
@@ -2416,7 +2453,10 @@ class _SettingTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: p.surface,
           borderRadius: BorderRadius.circular(McastRadius.sm),
-          border: Border.all(color: p.borderStrong, width: 1),
+        ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(McastRadius.sm),
+          border: Border.all(color: p.borderStrong, width: McastBorder.px(context)),
         ),
         clipBehavior: Clip.antiAlias,
         child: Row(

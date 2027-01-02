@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
@@ -10,6 +12,7 @@ class AboutPopover extends StatefulWidget {
     required this.onExportLogs,
     this.getSystemProxy,
     this.onUpdateFound,
+    this.maxHeight,
   });
 
   static const double width = 264.0;
@@ -20,6 +23,7 @@ class AboutPopover extends StatefulWidget {
   final Future<String?> Function() onExportLogs;
   final Future<String?> Function()? getSystemProxy;
   final ValueChanged<McastUpdateResult>? onUpdateFound;
+  final double? maxHeight;
 
   @override
   State<AboutPopover> createState() => _AboutPopoverState();
@@ -69,6 +73,10 @@ class _AboutPopoverState extends State<AboutPopover> {
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final bw = McastBorder.px(context);
+    final effH = widget.maxHeight != null
+        ? math.min(AboutPopover.height, widget.maxHeight!)
+        : AboutPopover.height;
     final hasNew = _update?.status == McastUpdateStatus.hasUpdate &&
         (_update?.latestTag.isNotEmpty ?? false);
     final releaseUrl = hasNew ? _update!.releaseUrl : McastMeta.releasesUrl;
@@ -92,13 +100,16 @@ class _AboutPopoverState extends State<AboutPopover> {
 
     return Container(
       width: AboutPopover.width,
-      height: AboutPopover.height,
+      height: effH,
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: p.borderStrong, width: 1),
       ),
-      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.zero,
+        border: Border.all(color: p.borderStrong, width: bw),
+      ),
+      clipBehavior: Clip.hardEdge,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -108,7 +119,7 @@ class _AboutPopoverState extends State<AboutPopover> {
             padding: const EdgeInsets.only(left: 12, right: 6),
             decoration: BoxDecoration(
               color: p.surface,
-              border: Border(bottom: BorderSide(color: p.border, width: 1)),
+              border: Border(bottom: BorderSide(color: p.border, width: bw)),
             ),
             child: Row(
               children: [
@@ -127,7 +138,7 @@ class _AboutPopoverState extends State<AboutPopover> {
             ),
           ),
           Expanded(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -137,7 +148,7 @@ class _AboutPopoverState extends State<AboutPopover> {
                     decoration: BoxDecoration(
                       color: p.bg,
                       borderRadius: BorderRadius.circular(McastRadius.sm),
-                      border: Border.all(color: p.borderStrong, width: 1),
+                      border: Border.all(color: p.borderStrong, width: bw),
                     ),
                     child: Row(
                       children: [
@@ -231,7 +242,7 @@ class _AboutPopoverState extends State<AboutPopover> {
                     ),
                   ],
                   const SizedBox(height: 10),
-                  Container(height: 1, color: p.borderSubtle),
+                  Container(height: bw, color: p.borderSubtle),
                   const SizedBox(height: 10),
                   _AboutOutlineBtn(
                     key: const ValueKey('pc-export-logs-btn'),
@@ -306,7 +317,7 @@ class _AboutOutlineBtnState extends State<_AboutOutlineBtn> {
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
               color: widget.enabled ? p.borderStrong : p.border,
-              width: 1,
+              width: McastBorder.px(context),
             ),
           ),
           child: Text(
@@ -357,7 +368,7 @@ class _CloseBtnState extends State<_CloseBtn> {
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
               color: _hover ? p.borderStrong : p.surface,
-              width: 1,
+              width: McastBorder.px(context),
             ),
           ),
           child: IconParkIcon('close', size: 12, color: p.ink),

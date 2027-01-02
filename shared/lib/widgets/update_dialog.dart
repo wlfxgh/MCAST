@@ -176,14 +176,18 @@ class _McastUpdateDialogState extends State<McastUpdateDialog> {
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final bw = McastBorder.px(context);
 
     return Container(
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: p.borderStrong, width: 1.2),
       ),
-      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.zero,
+        border: Border.all(color: p.borderStrong, width: bw),
+      ),
+      clipBehavior: Clip.hardEdge,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,7 +225,7 @@ class _McastUpdateDialogState extends State<McastUpdateDialog> {
                       decoration: BoxDecoration(
                         color: p.bg,
                         borderRadius: BorderRadius.circular(2),
-                        border: Border.all(color: p.borderStrong, width: 1),
+                        border: Border.all(color: p.borderStrong, width: bw),
                       ),
                       child: Text(
                         'v${McastMeta.version} → ${widget.result.latestTag}',
@@ -249,6 +253,7 @@ class _McastUpdateDialogState extends State<McastUpdateDialog> {
   }
 
   Widget _buildPrompt(McastPalette p, McastStrings t) {
+    final bw = McastBorder.px(context);
     final cleanedNotes = _cleanNotes(widget.result.releaseNotes);
     final sizeText = _assetSize > 0 ? McastFileTransfer.formatBytes(_assetSize) : '';
 
@@ -262,7 +267,7 @@ class _McastUpdateDialogState extends State<McastUpdateDialog> {
             decoration: BoxDecoration(
               color: p.bg,
               borderRadius: BorderRadius.circular(McastRadius.sm),
-              border: Border.all(color: p.border, width: 1),
+              border: Border.all(color: p.border, width: bw),
             ),
             child: Row(
               children: [
@@ -302,7 +307,7 @@ class _McastUpdateDialogState extends State<McastUpdateDialog> {
             decoration: BoxDecoration(
               color: p.bg,
               borderRadius: BorderRadius.circular(McastRadius.sm),
-              border: Border.all(color: p.borderSubtle, width: 1),
+              border: Border.all(color: p.borderSubtle, width: bw),
             ),
             child: SingleChildScrollView(
               child: Text(
@@ -646,7 +651,7 @@ class _DialogOutlineButtonState extends State<_DialogOutlineButton> {
           decoration: BoxDecoration(
             color: _hover ? p.surfaceHover : p.bg,
             borderRadius: BorderRadius.circular(McastRadius.sm),
-            border: Border.all(color: p.borderStrong, width: 1),
+            border: Border.all(color: p.borderStrong, width: McastBorder.px(context)),
           ),
           child: Text(
             widget.label,

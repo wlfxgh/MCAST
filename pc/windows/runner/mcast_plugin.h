@@ -5,6 +5,9 @@
 #include <windows.h>
 #include <shellapi.h>
 
+constexpr const wchar_t kMcastActivateMsgName[] =
+    L"MCAST_PC_ACTIVATE_INSTANCE_8E92C4A1";
+
 // Registers the zero-copy DXGI shared texture and detached window MethodChannel
 // (`mcast/pc_window`) on the given Flutter engine and top-level runner HWND.
 void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd);

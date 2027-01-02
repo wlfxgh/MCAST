@@ -581,6 +581,7 @@ class ChamferPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
+    final bw = McastBorder.px(context, borderWidth);
     if (p.minimal) {
       return Container(
         height: height,
@@ -589,8 +590,12 @@ class ChamferPanel extends StatelessWidget {
         decoration: BoxDecoration(
           color: fillColor,
           borderRadius: BorderRadius.circular(McastRadius.sm),
-          border: Border.all(color: borderColor, width: 1.0),
         ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(McastRadius.sm),
+          border: Border.all(color: borderColor, width: bw),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: child,
       );
     }
@@ -598,7 +603,7 @@ class ChamferPanel extends StatelessWidget {
       painter: _ChamferPainter(
         fillColor: fillColor,
         borderColor: borderColor,
-        borderWidth: borderWidth,
+        borderWidth: bw,
         cut: cut,
         spliceColor: spliceColor,
         spliceWidth: spliceWidth,
@@ -640,6 +645,23 @@ class _ChamferClipper extends CustomClipper<Path> {
   bool shouldReclip(covariant _ChamferClipper oldClipper) => oldClipper.cut != cut;
 }
 
+Path _chamferPathInset(Size size, double cut, double inset) {
+  final i = inset.clamp(0.0, size.shortestSide / 4);
+  final w = size.width;
+  final h = size.height;
+  final c = cut.clamp(0.0, size.shortestSide / 2);
+  // 45° diagonal edge shifts inward by i * sqrt(2) along horizontal/vertical intercepts.
+  final d = i * 1.41421356;
+  return Path()
+    ..moveTo(i, i)
+    ..lineTo((w - c) - d + i, i)
+    ..lineTo(w - i, c + d - i)
+    ..lineTo(w - i, h - i)
+    ..lineTo(c + d - i, h - i)
+    ..lineTo(i, (h - c) - d + i)
+    ..close();
+}
+
 class _ChamferPainter extends CustomPainter {
   _ChamferPainter({
     required this.fillColor,
@@ -677,7 +699,7 @@ class _ChamferPainter extends CustomPainter {
     }
 
     canvas.drawPath(
-      path,
+      _chamferPathInset(size, cut, borderWidth / 2),
       Paint()
         ..color = borderColor
         ..style = PaintingStyle.stroke
@@ -754,19 +776,31 @@ class McastLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = McastColors.of(context);
+    final bw = McastBorder.px(context);
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _McastLogoPainter(variant: variant, palette: palette)),
+      child: CustomPaint(
+        painter: _McastLogoPainter(
+          variant: variant,
+          palette: palette,
+          borderWidth: bw,
+        ),
+      ),
     );
   }
 }
 
 class _McastLogoPainter extends CustomPainter {
-  _McastLogoPainter({required this.variant, required this.palette});
+  _McastLogoPainter({
+    required this.variant,
+    required this.palette,
+    required this.borderWidth,
+  });
 
   final McastLogoVariant variant;
   final McastPalette palette;
+  final double borderWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -818,15 +852,17 @@ class _McastLogoPainter extends CustomPainter {
     }
 
     canvas.drawRect(
-      Rect.fromLTWH(0.5, 0.5, n - 1.0, n - 1.0),
+      Rect.fromLTWH(borderWidth / 2, borderWidth / 2, n - borderWidth, n - borderWidth),
       Paint()
         ..color = pSet.borderStrong
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0,
+        ..strokeWidth = borderWidth,
     );
   }
 
   @override
   bool shouldRepaint(covariant _McastLogoPainter oldDelegate) =>
-      oldDelegate.variant != variant || oldDelegate.palette != palette;
+      oldDelegate.variant != variant ||
+      oldDelegate.palette != palette ||
+      oldDelegate.borderWidth != borderWidth;
 }

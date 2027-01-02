@@ -61,6 +61,7 @@ struct McastPluginState {
   int normal_y = 0;
   HICON tray_icon = nullptr;
   UINT taskbar_created_msg = 0;
+  UINT activate_instance_msg = 0;
 
   std::mutex mu;
   FlutterDesktopGpuSurfaceDescriptor descriptor{};
@@ -393,6 +394,7 @@ void RegisterMcastPlugin(flutter::FlutterEngine* engine, HWND hwnd) {
   g_state = std::make_unique<McastPluginState>();
   g_state->hwnd = hwnd;
   g_state->taskbar_created_msg = RegisterWindowMessageW(L"TaskbarCreated");
+  g_state->activate_instance_msg = RegisterWindowMessageW(kMcastActivateMsgName);
   DragAcceptFiles(hwnd, TRUE);
   FlutterDesktopPluginRegistrarRef plugin_ref =
       engine->GetRegistrarForPlugin("McastPlugin");
@@ -1026,6 +1028,23 @@ bool HandleMcastWindowMessage(HWND hwnd,
                               LPARAM lparam,
                               LRESULT* result) {
   if (!g_state || g_state->hwnd != hwnd) return false;
+
+  if (g_state->activate_instance_msg != 0 &&
+      message == g_state->activate_instance_msg) {
+    if (g_state->hidden_in_tray) {
+      RestoreFromTray(g_state.get());
+    } else {
+      if (IsIconic(hwnd)) {
+        ShowWindow(hwnd, SW_RESTORE);
+      } else {
+        ShowWindow(hwnd, SW_SHOW);
+      }
+      SetForegroundWindow(hwnd);
+      BringWindowToTop(hwnd);
+    }
+    if (result) *result = 0;
+    return true;
+  }
 
   if (message == WM_ENTERSIZEMOVE) {
     RECT cur{};

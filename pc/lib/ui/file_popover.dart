@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
@@ -12,6 +14,7 @@ class FilePopover extends StatelessWidget {
     required this.onCancelFile,
     required this.onSetFileOnly,
     required this.onRequestStartCast,
+    this.maxHeight,
   });
 
   static const double width = 264.0;
@@ -24,23 +27,29 @@ class FilePopover extends StatelessWidget {
   final ValueChanged<int> onCancelFile;
   final ValueChanged<bool> onSetFileOnly;
   final VoidCallback onRequestStartCast;
+  final double? maxHeight;
 
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final bw = McastBorder.px(context);
+    final effH = maxHeight != null ? math.min(height, maxHeight!) : height;
     final canSend = snapshot.isConnected || snapshot.streaming;
     final transfers = snapshot.transfers;
 
     return Container(
       width: width,
-      height: height,
+      height: effH,
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: p.borderStrong, width: 1),
       ),
-      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.zero,
+        border: Border.all(color: p.borderStrong, width: bw),
+      ),
+      clipBehavior: Clip.hardEdge,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -50,7 +59,7 @@ class FilePopover extends StatelessWidget {
             padding: const EdgeInsets.only(left: 12, right: 6),
             decoration: BoxDecoration(
               color: p.surface,
-              border: Border(bottom: BorderSide(color: p.border, width: 1)),
+              border: Border(bottom: BorderSide(color: p.border, width: bw)),
             ),
             child: Row(
               children: [
@@ -83,7 +92,7 @@ class FilePopover extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: p.bg,
                   borderRadius: BorderRadius.circular(McastRadius.sm),
-                  border: Border.all(color: p.borderStrong, width: 1),
+                  border: Border.all(color: p.borderStrong, width: bw),
                 ),
                 child: Row(
                   children: [
@@ -141,7 +150,7 @@ class FilePopover extends StatelessWidget {
             decoration: BoxDecoration(
               color: p.bg,
               borderRadius: BorderRadius.circular(McastRadius.sm),
-              border: Border.all(color: p.border, width: 1),
+              border: Border.all(color: p.border, width: bw),
             ),
             child: Text(
               t.dragDropHint,
@@ -154,7 +163,7 @@ class FilePopover extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Container(height: 1, color: p.borderSubtle),
+          Container(height: bw, color: p.borderSubtle),
           Expanded(
             child: transfers.isEmpty
                 ? Center(
@@ -206,7 +215,7 @@ class _TransferItem extends StatelessWidget {
       decoration: BoxDecoration(
         color: p.bg,
         borderRadius: BorderRadius.circular(McastRadius.sm),
-        border: Border.all(color: p.borderStrong, width: 1),
+        border: Border.all(color: p.borderStrong, width: McastBorder.px(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -347,7 +356,7 @@ class _HeaderCloseBtnState extends State<_HeaderCloseBtn> {
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
               color: _hover ? p.borderStrong : p.surface,
-              width: 1,
+              width: McastBorder.px(context),
             ),
           ),
           child: IconParkIcon('close', size: 12, color: p.ink),
@@ -412,7 +421,7 @@ class _FileActionButtonState extends State<_FileActionButton> {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(McastRadius.sm),
-            border: Border.all(color: border, width: 1),
+            border: Border.all(color: border, width: McastBorder.px(context)),
           ),
           child: Text(
             widget.label,
@@ -460,7 +469,7 @@ class _FileOnlyToggleCardState extends State<_FileOnlyToggleCard> {
           decoration: BoxDecoration(
             color: _hover ? p.surfaceHover : p.bg,
             borderRadius: BorderRadius.circular(McastRadius.sm),
-            border: Border.all(color: p.borderStrong, width: 1),
+            border: Border.all(color: p.borderStrong, width: McastBorder.px(context)),
           ),
           child: Row(
             children: [
@@ -488,7 +497,7 @@ class _FileOnlyToggleCardState extends State<_FileOnlyToggleCard> {
                   borderRadius: BorderRadius.circular(McastRadius.sm),
                   border: Border.all(
                     color: widget.enabled ? p.buttonBorderStrong : p.switchTrackOffBorder,
-                    width: 1,
+                    width: McastBorder.px(context),
                   ),
                 ),
                 child: AnimatedAlign(
@@ -543,7 +552,7 @@ class _MiniPrimaryBtnState extends State<_MiniPrimaryBtn> {
           decoration: BoxDecoration(
             color: _hover ? p.signalBlue : p.deepOcean,
             borderRadius: BorderRadius.circular(McastRadius.sm),
-            border: Border.all(color: p.buttonBorderStrong, width: 1),
+            border: Border.all(color: p.buttonBorderStrong, width: McastBorder.px(context)),
           ),
           child: Text(
             widget.label,

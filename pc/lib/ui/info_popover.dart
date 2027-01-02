@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
@@ -7,6 +9,7 @@ class InfoPopover extends StatelessWidget {
     super.key,
     required this.snapshot,
     required this.onClose,
+    this.maxHeight,
   });
 
   static const double width = 264.0;
@@ -14,11 +17,14 @@ class InfoPopover extends StatelessWidget {
 
   final McastSnapshot snapshot;
   final VoidCallback onClose;
+  final double? maxHeight;
 
   @override
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final bw = McastBorder.px(context);
+    final effH = maxHeight != null ? math.min(height, maxHeight!) : height;
     final s = snapshot;
     final chText = s.linkFreq > 0 ? '${t.channelLabel(s)} · ${s.linkFreq} MHz' : '—';
     final resText = (s.videoW > 0 && s.videoH > 0) ? '${s.videoW}×${s.videoH}' : '—';
@@ -37,13 +43,16 @@ class InfoPopover extends StatelessWidget {
 
     return Container(
       width: width,
-      height: height,
+      height: effH,
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: p.borderStrong, width: 1),
       ),
-      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.zero,
+        border: Border.all(color: p.borderStrong, width: bw),
+      ),
+      clipBehavior: Clip.hardEdge,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -53,7 +62,7 @@ class InfoPopover extends StatelessWidget {
             padding: const EdgeInsets.only(left: 12, right: 6),
             decoration: BoxDecoration(
               color: p.surface,
-              border: Border(bottom: BorderSide(color: p.border, width: 1)),
+              border: Border(bottom: BorderSide(color: p.border, width: bw)),
             ),
             child: Row(
               children: [
@@ -188,7 +197,7 @@ class _InfoRow extends StatelessWidget {
     return Container(
       height: 28,
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: p.borderSubtle, width: 1)),
+        border: Border(bottom: BorderSide(color: p.borderSubtle, width: McastBorder.px(context))),
       ),
       child: Row(
         children: [
@@ -249,7 +258,7 @@ class _CloseBtnState extends State<_CloseBtn> {
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
               color: _hover ? p.borderStrong : p.surface,
-              width: 1,
+              width: McastBorder.px(context),
             ),
           ),
           child: IconParkIcon('close', size: 12, color: p.ink),

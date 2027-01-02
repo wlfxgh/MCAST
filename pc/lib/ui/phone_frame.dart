@@ -181,6 +181,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
     final t = McastStrings.of(context);
     final s = widget.snapshot;
     final stateColor = _stateColor(p);
+    final bw = McastBorder.px(context);
     final showChips = s.isConnected || s.streaming;
     final showChrome = !widget.isFullscreen;
     final canResize =
@@ -196,13 +197,16 @@ class _PhoneFrameState extends State<PhoneFrame> {
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: widget.isFullscreen
-            ? null
-            : widget.isMaximized
-                ? Border(right: BorderSide(color: p.border, width: 1))
-                : Border.all(color: p.borderStrong, width: 1),
       ),
-      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: widget.isFullscreen
+          ? null
+          : BoxDecoration(
+              borderRadius: BorderRadius.zero,
+              border: widget.isMaximized
+                  ? Border(right: BorderSide(color: p.border, width: bw))
+                  : Border.all(color: p.borderStrong, width: bw),
+            ),
+      clipBehavior: Clip.hardEdge,
       child: Column(
         children: [
           if (showChrome)
@@ -216,7 +220,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                 padding: const EdgeInsets.only(left: 11, right: 5),
                 decoration: BoxDecoration(
                   color: p.surface,
-                  border: Border(bottom: BorderSide(color: p.border, width: 1)),
+                  border: Border(bottom: BorderSide(color: p.border, width: bw)),
                 ),
                 child: Row(
                   children: [
@@ -440,7 +444,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
               height: PhoneFrame.navBarHeight,
               decoration: BoxDecoration(
                 color: p.surface,
-                border: Border(top: BorderSide(color: p.border, width: 1)),
+                border: Border(top: BorderSide(color: p.border, width: bw)),
               ),
               child: Row(
                 children: [
@@ -452,7 +456,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                       onTap: s.swapNavKeys ? widget.onRecents : widget.onBack,
                     ),
                   ),
-                  Container(width: 1, height: 22, color: p.borderSubtle),
+                  Container(width: bw, height: 22, color: p.borderSubtle),
                   Expanded(
                     child: _NavKeyButton(
                       icon: 'home',
@@ -461,7 +465,7 @@ class _PhoneFrameState extends State<PhoneFrame> {
                       onTap: widget.onHome,
                     ),
                   ),
-                  Container(width: 1, height: 22, color: p.borderSubtle),
+                  Container(width: bw, height: 22, color: p.borderSubtle),
                   Expanded(
                     child: _NavKeyButton(
                       icon: s.swapNavKeys ? 'return' : 'application-menu',
@@ -726,7 +730,7 @@ class _TopChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: p.bg,
         borderRadius: BorderRadius.circular(McastRadius.sm),
-        border: Border.all(color: p.border, width: 1),
+        border: Border.all(color: p.border, width: McastBorder.px(context)),
       ),
       child: Text(
         text,
@@ -842,7 +846,7 @@ class _CaptionButtonState extends State<_CaptionButton> {
               borderRadius: BorderRadius.circular(McastRadius.sm),
               border: Border.all(
                 color: _hover ? widget.hoverBorder : p.surface,
-                width: 1,
+                width: McastBorder.px(context),
               ),
             ),
             child: widget.child ??
@@ -887,7 +891,10 @@ class _PcToastBanner extends StatelessWidget {
         decoration: BoxDecoration(
           color: p.surface,
           borderRadius: BorderRadius.circular(McastRadius.sm),
-          border: Border.all(color: p.borderStrong, width: 1.2),
+        ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(McastRadius.sm),
+          border: Border.all(color: p.borderStrong, width: McastBorder.px(context)),
         ),
         clipBehavior: Clip.antiAlias,
         child: IntrinsicHeight(
@@ -963,7 +970,7 @@ class _NoticeStrip extends StatelessWidget {
         color: p.warnSurface,
         border: Border(
           left: BorderSide(color: p.warn, width: 3),
-          bottom: BorderSide(color: p.borderStrong, width: 1),
+          bottom: BorderSide(color: p.borderStrong, width: McastBorder.px(context)),
         ),
       ),
       child: Row(
@@ -1012,7 +1019,7 @@ class _MiniActionButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
               color: primary ? p.buttonBorderStrong : p.borderStrong,
-              width: 1,
+              width: McastBorder.px(context),
             ),
           ),
           child: Text(
@@ -1064,6 +1071,7 @@ class _IdleOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final bw = McastBorder.px(context);
     final pigment = _accentPigment(p);
     final headline = t.frameHeadline(snapshot);
     final canSwitchMode = !snapshot.isPairing && !snapshot.streaming && !snapshot.isConnected;
@@ -1083,27 +1091,31 @@ class _IdleOverlay extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    width: 10,
-                    height: 4,
-                    color: pigment,
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    'PC DISPLAY · ${snapshot.phase.toUpperCase()}',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                      color: p.ink,
-                      fontFamily: 'monospace',
+              SizedBox(
+                height: 14,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      width: 10,
+                      height: 4,
+                      color: pigment,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 7),
+                    Text(
+                      'PC DISPLAY · ${snapshot.phase.toUpperCase()}',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                        color: p.ink,
+                        fontFamily: 'monospace',
+                        height: 1.0,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 6),
               Row(
@@ -1148,7 +1160,10 @@ class _IdleOverlay extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: p.surface,
                     borderRadius: BorderRadius.circular(McastRadius.sm),
-                    border: Border.all(color: p.borderStrong, width: 1.2),
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(McastRadius.sm),
+                    border: Border.all(color: p.borderStrong, width: bw),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: IntrinsicHeight(
@@ -1159,7 +1174,7 @@ class _IdleOverlay extends StatelessWidget {
                         Container(width: 4.5, color: pigment),
                         Flexible(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                            padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1169,7 +1184,7 @@ class _IdleOverlay extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: 26,
                                     fontWeight: FontWeight.w800,
-                                    height: 1.1,
+                                    height: 1.0,
                                     letterSpacing: 0.4,
                                     color: p.ink,
                                   ),
@@ -1187,7 +1202,7 @@ class _IdleOverlay extends StatelessWidget {
                                         decoration: BoxDecoration(
                                           color: p.bg,
                                           borderRadius: BorderRadius.circular(McastRadius.sm),
-                                          border: Border.all(color: p.ink, width: 1.5),
+                                          border: Border.all(color: p.ink, width: McastBorder.px(context, 1.5)),
                                         ),
                                         child: Text(
                                           d,
@@ -1298,18 +1313,22 @@ class _TransportModeBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final bw = McastBorder.px(context);
     return Container(
       height: 28,
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(McastRadius.sm),
-        border: Border.all(color: p.borderStrong, width: 1),
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(McastRadius.sm),
+        border: Border.all(color: p.borderStrong, width: bw),
       ),
       clipBehavior: Clip.antiAlias,
       child: Row(
         children: [
           for (int i = 0; i < McastTransportMode.items.length; i++) ...[
-            if (i > 0) Container(width: 1, color: p.border),
+            if (i > 0) Container(width: bw, color: p.border),
             Expanded(
               child: _ModeSegment(
                 key: ValueKey('pc-mode-${McastTransportMode.items[i].value}'),
@@ -1341,12 +1360,16 @@ class _SessionPurposeBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final bw = McastBorder.px(context);
     return Container(
       height: 28,
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(McastRadius.sm),
-        border: Border.all(color: p.borderStrong, width: 1),
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(McastRadius.sm),
+        border: Border.all(color: p.borderStrong, width: bw),
       ),
       clipBehavior: Clip.antiAlias,
       child: Row(
@@ -1360,7 +1383,7 @@ class _SessionPurposeBar extends StatelessWidget {
               onTap: () => onSelect(false),
             ),
           ),
-          Container(width: 1, color: p.border),
+          Container(width: bw, color: p.border),
           Expanded(
             child: _ModeSegment(
               key: const ValueKey('pc-purpose-file-only'),
@@ -1647,7 +1670,7 @@ class _HotspotActionButtonState extends State<_HotspotActionButton> {
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
               color: widget.enabled ? p.buttonBorderStrong : p.border,
-              width: 1,
+              width: McastBorder.px(context),
             ),
           ),
           child: Text(
@@ -1697,7 +1720,7 @@ class _CopyChipState extends State<_CopyChip> {
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
               color: _copied ? p.ok : p.borderStrong,
-              width: 1,
+              width: McastBorder.px(context),
             ),
           ),
           child: Row(
@@ -1763,7 +1786,7 @@ class _CopyRowState extends State<_CopyRow> {
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
               color: _copied ? p.ok : p.border,
-              width: 1,
+              width: McastBorder.px(context),
             ),
           ),
           child: Row(

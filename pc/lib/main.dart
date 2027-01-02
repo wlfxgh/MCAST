@@ -1076,6 +1076,11 @@ class _PcShellPageState extends State<PcShellPage> {
   Widget build(BuildContext context) {
     final toolbarX = _frameW + _toolbarGap;
     final popX = toolbarX + FloatingToolbar.width + _popoverGap;
+    final double? popoverMaxHeight = _windowMode == _WindowMode.fullscreen
+        ? math.max(200.0, _viewportH - 32.0)
+        : (_windowMode == _WindowMode.maximized
+            ? math.max(200.0, _viewportH - PhoneFrame.headerHeight - 16.0)
+            : null);
 
     Widget popoverChild;
     switch (_panel) {
@@ -1084,12 +1089,14 @@ class _PcShellPageState extends State<PcShellPage> {
           key: const ValueKey('info'),
           snapshot: _snap,
           onClose: () => _togglePanel(_SidePanel.info),
+          maxHeight: popoverMaxHeight,
         );
       case _SidePanel.settings:
         popoverChild = SettingsPopover(
           key: const ValueKey('settings'),
           snapshot: _snap,
           onClose: () => _togglePanel(_SidePanel.settings),
+          maxHeight: popoverMaxHeight,
           onToggleOption: (bit) => _bridge?.toggleOption(bit),
           onToggleSwapNavKeys: () => _bridge?.setSwapNavKeys(!_snap.swapNavKeys),
           onSetCloseToTray: (on) => _bridge?.setCloseToTray(on),
@@ -1132,6 +1139,7 @@ class _PcShellPageState extends State<PcShellPage> {
           onCancelFile: (id) => _bridge?.cancelFile(id),
           onSetFileOnly: _setFileOnly,
           onRequestStartCast: () => _bridge?.requestStartCast(),
+          maxHeight: popoverMaxHeight,
         );
       case _SidePanel.about:
         popoverChild = AboutPopover(
@@ -1141,6 +1149,7 @@ class _PcShellPageState extends State<PcShellPage> {
           onExportLogs: _exportLogs,
           getSystemProxy: _getSystemProxy,
           onUpdateFound: (res) => setState(() => _pendingUpdate = res),
+          maxHeight: popoverMaxHeight,
         );
       case _SidePanel.none:
         popoverChild = const SizedBox.shrink(key: ValueKey('none'));
@@ -1166,6 +1175,7 @@ class _PcShellPageState extends State<PcShellPage> {
     if (_windowMode == _WindowMode.fullscreen) {
       final t = McastStrings.of(context);
       final p = McastColors.of(context);
+      final bw = McastBorder.px(context);
       final showTop = _fsTopVisible || !_snap.streaming;
       final showRight = _fsRightVisible || _panel != _SidePanel.none;
       return Scaffold(
@@ -1223,7 +1233,7 @@ class _PcShellPageState extends State<PcShellPage> {
                       decoration: BoxDecoration(
                         color: p.surface,
                         borderRadius: BorderRadius.circular(McastRadius.sm),
-                        border: Border.all(color: p.borderStrong, width: 1),
+                        border: Border.all(color: p.borderStrong, width: bw),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1252,7 +1262,7 @@ class _PcShellPageState extends State<PcShellPage> {
                             ),
                             if (_snap.controlEnabled) ...[
                               const SizedBox(width: 10),
-                              Container(width: 1, height: 14, color: p.border),
+                              Container(width: bw, height: 14, color: p.border),
                               const SizedBox(width: 6),
                               _FsBarButton(
                                 icon: _snap.swapNavKeys ? 'application-menu' : 'return',
@@ -1359,16 +1369,7 @@ class _PcShellPageState extends State<PcShellPage> {
               Positioned(
                 right: FloatingToolbar.width + 10,
                 top: 16,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: math.max(200.0, _viewportH - 32.0),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.topRight,
-                    child: switcher,
-                  ),
-                ),
+                child: switcher,
               ),
             if (_pendingUpdate != null) _buildUpdateOverlay(_viewportW, _viewportH),
           ],
@@ -1448,16 +1449,7 @@ class _PcShellPageState extends State<PcShellPage> {
               Positioned(
                 right: FloatingToolbar.width + 8,
                 top: PhoneFrame.headerHeight + 8,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: math.max(200.0, _viewportH - PhoneFrame.headerHeight - 16.0),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.topRight,
-                    child: switcher,
-                  ),
-                ),
+                child: switcher,
               ),
             if (_pendingUpdate != null) _buildUpdateOverlay(frameW, _viewportH),
           ],

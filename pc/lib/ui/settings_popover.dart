@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mcast_shared/mcast_shared.dart';
 
@@ -19,10 +21,13 @@ class SettingsPopover extends StatelessWidget {
     required this.onPullClipboard,
     required this.onSwitchChannel,
     required this.onUnpairPeer,
+    this.maxHeight,
   });
 
   static const double width = 264.0;
   static const double height = 620.0;
+
+  final double? maxHeight;
 
   static const List<int> _resValues = [0, 1080, 720, 540];
 
@@ -56,6 +61,8 @@ class SettingsPopover extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = McastColors.of(context);
     final t = McastStrings.of(context);
+    final bw = McastBorder.px(context);
+    final effH = maxHeight != null ? math.min(height, maxHeight!) : height;
     final canSwitch = snapshot.transportMode == McastTransportMode.direct &&
         snapshot.channelEnabled &&
         snapshot.channelTarget != 0;
@@ -63,13 +70,16 @@ class SettingsPopover extends StatelessWidget {
 
     return Container(
       width: width,
-      height: height,
+      height: effH,
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.zero,
-        border: Border.all(color: p.borderStrong, width: 1),
       ),
-      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.zero,
+        border: Border.all(color: p.borderStrong, width: bw),
+      ),
+      clipBehavior: Clip.hardEdge,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -79,7 +89,7 @@ class SettingsPopover extends StatelessWidget {
             padding: const EdgeInsets.only(left: 12, right: 6),
             decoration: BoxDecoration(
               color: p.surface,
-              border: Border(bottom: BorderSide(color: p.border, width: 1)),
+              border: Border(bottom: BorderSide(color: p.border, width: bw)),
             ),
             child: Row(
               children: [
@@ -109,14 +119,14 @@ class SettingsPopover extends StatelessWidget {
                       enabled: snapshot.isOptionEnabled(_optionBits[i]),
                       onTap: () => onToggleOption(_optionBits[i]),
                     ),
-                    Container(height: 1, color: p.borderSubtle),
+                    Container(height: bw, color: p.borderSubtle),
                   ],
                   _OptionRow(
                     label: t.optSwapNavKeys,
                     enabled: snapshot.swapNavKeys,
                     onTap: onToggleSwapNavKeys,
                   ),
-                  Container(height: 1, color: p.borderSubtle),
+                  Container(height: bw, color: p.borderSubtle),
                   _OptionRow(
                     key: const ValueKey('pc-remember-window-size'),
                     label: t.optRememberWindowSize,
@@ -342,7 +352,7 @@ class SettingsPopover extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: p.bg,
                           borderRadius: BorderRadius.circular(McastRadius.sm),
-                          border: Border.all(color: p.borderStrong, width: 1),
+                          border: Border.all(color: p.borderStrong, width: bw),
                         ),
                         child: Row(
                           children: [
@@ -422,7 +432,7 @@ class _HeaderCloseButtonState extends State<_HeaderCloseButton> {
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
               color: _hover ? p.borderStrong : p.surface,
-              width: 1,
+              width: McastBorder.px(context),
             ),
           ),
           child: IconParkIcon('close', size: 12, color: p.ink),
@@ -484,7 +494,7 @@ class _OptionRowState extends State<_OptionRow> {
                   borderRadius: BorderRadius.circular(McastRadius.sm),
                   border: Border.all(
                     color: widget.enabled ? p.buttonBorderStrong : p.switchTrackOffBorder,
-                    width: 1,
+                    width: McastBorder.px(context),
                   ),
                 ),
                 child: AnimatedAlign(
@@ -552,7 +562,7 @@ class _ResolutionChipState extends State<_ResolutionChip> {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(McastRadius.sm),
-            border: Border.all(color: border, width: 1),
+            border: Border.all(color: border, width: McastBorder.px(context)),
           ),
           child: Text(
             widget.label,
@@ -607,7 +617,7 @@ class _ActionButtonState extends State<_ActionButton> {
             borderRadius: BorderRadius.circular(McastRadius.sm),
             border: Border.all(
               color: widget.enabled ? p.borderStrong : p.border,
-              width: 1,
+              width: McastBorder.px(context),
             ),
           ),
           child: Text(
