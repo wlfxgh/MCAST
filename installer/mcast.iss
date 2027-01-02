@@ -2,7 +2,7 @@
 ; Preserves Windows CNG identity key on upgrade; removes it cleanly on uninstall.
 
 #define MyAppName "MCAST"
-#define MyAppVersion "0.3.6"
+#define MyAppVersion "0.3.7"
 #define MyAppPublisher "wlfxgh"
 #define MyAppURL "https://github.com/wlfxgh/MCAST"
 #define MyAppExeName "mcast_pc.exe"

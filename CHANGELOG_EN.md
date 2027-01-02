@@ -4,6 +4,13 @@
 
 All notable changes to MCAST are documented in this file, loosely following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.7] - 2027-01-02
+
+### Fixed
+
+- **Blurry Control Borders (PC & Android)**: Added `McastBorder.px` to snap hairline borders to integer physical pixels across 125% / 150% / 175% DPI scaling; moved borders on clipped containers to `foregroundDecoration` (using `Clip.hardEdge` on sharp outer frames) so child fills no longer bleed over borders; inset `ChamferPanel` and `McastLogo` strokes; replaced `FittedBox` scaling on maximized/fullscreen PC popovers with `maxHeight` scrolling and snapped idle eyebrow/headline heights to integer pixels.
+- **PC Single-Instance Enforcement**: Added a per-user named mutex so `mcast_pc.exe` cannot launch duplicate processes; relaunching activates the existing window (restoring from tray or minimized state) and exits cleanly.
+
 ## [0.3.6] - 2026-12-31
 
 ### Added
